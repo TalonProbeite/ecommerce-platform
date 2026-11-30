@@ -1,0 +1,141 @@
+name: shop-search-local
+
+services:
+  search-redis:
+    image: redis:7-alpine
+    container_name: search-redis
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - search_redis_data:/data
+    networks:
+      - search_internal
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  search-meili:
+    image: getmeili/meilisearch:v1.15
+    container_name: search-meili
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_API_KEY:-search_master_key}
+      MEILI_ENV: development
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - search_meili_data:/meili_data
+    ports:
+      - "7700:7700"
+    networks:
+      - search_internal
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:7700/health" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: search-rabbitmq
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
+    volumes:
+      - search_rabbitmq_data:/var/lib/rabbitmq
+    ports:
+      - "5675:5672"
+      - "15675:15672"
+    networks:
+      - shop_global
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  search-app:
+    build:
+      context: ..
+      dockerfile: search/Dockerfile
+    container_name: search-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      APP_PORT: ${APP_PORT:-8080}
+      SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-10s}
+
+      REDIS_URL: redis://search-redis:6379/${REDIS_DB:-0}
+
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
+
+      MEILI_URL: ${MEILI_URL:-http://search-meili:7700}
+      MEILI_API_KEY: ${MEILI_API_KEY:-search_master_key}
+
+      JWT_PUBLIC_KEY_BASE64: ${JWT_PUBLIC_KEY_BASE64}
+
+    depends_on:
+      search-redis:
+        condition: service_healthy
+      search-meili:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+    ports:
+      - "8083:8080"
+
+    networks:
+      - shop_global
+      - search_internal
+
+    healthcheck:
+      test: [ "CMD", "wget", "--spider", "-q", "http://localhost:8080/api/v1/healthz" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  search-nginx:
+    image: nginx:alpine
+    container_name: search-nginx
+    restart: unless-stopped
+    ports:
+      - "8446:443"
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      search-app:
+        condition: service_healthy
+    networks:
+      - shop_global
+      - search_internal
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-check-certificate -q --spider https://127.0.0.1/api/v1/healthz || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  search_redis_data:
+  search_meili_data:
+  search_rabbitmq_data:
+
+networks:
+  shop_global:
+    driver: bridge
+  search_internal:
+    driver: bridge

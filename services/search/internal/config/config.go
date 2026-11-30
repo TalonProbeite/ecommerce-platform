@@ -24,7 +24,7 @@ type AppConfig struct {
 }
 
 type MeilisearchConfig struct {
-	MeiliUrl string `env:"MEILI_URL" env-required:"true"`
+	MeiliURL string `env:"MEILI_URL" env-required:"true"`
 	APIKey   string `env:"MEILI_API_KEY" env-required:"true"`
 }
 type JWTConfig struct {
@@ -32,11 +32,11 @@ type JWTConfig struct {
 }
 
 type Config struct {
+	Meli   MeilisearchConfig
 	Rabbit RabbitConfig
 	Redis  RedisConfig
-	App    AppConfig
-	Meli   MeilisearchConfig
 	JWT    JWTConfig
+	App    AppConfig
 }
 
 func (c *Config) RSAPublicKey() *rsa.PublicKey {

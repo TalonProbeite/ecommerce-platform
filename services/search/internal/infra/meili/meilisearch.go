@@ -12,7 +12,7 @@ func NewMeliClient(url, apiKey string, ctx context.Context) (meilisearch.Service
 
 	_, err := client.Health(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("Error connecting to meilisearch: %w", err)
+		return nil, fmt.Errorf("error connecting to meilisearch: %w", err)
 	}
 
 	return client, nil

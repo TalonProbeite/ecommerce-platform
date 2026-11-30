@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-
 	"shop/search/internal/app"
 	"shop/search/internal/config"
 )

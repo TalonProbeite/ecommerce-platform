@@ -5,9 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
-
 	"shop/shared/rabbitmq"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/meilisearch/meilisearch-go"
@@ -80,7 +79,7 @@ func (r *ReadyzHandler) checkRabbit() error {
 
 func (r *ReadyzHandler) checkMeili(ctx context.Context) error {
 	if _, err := r.meili.Health(ctx); err != nil {
-		return fmt.Errorf("Error connecting to meilisearch: %w", err)
+		return fmt.Errorf("error connecting to meilisearch: %w", err)
 	}
 	return nil
 }

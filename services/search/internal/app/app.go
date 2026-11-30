@@ -8,24 +8,23 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"syscall"
-	"time"
-
 	"shop/search/internal/config"
 	"shop/search/internal/infra/meili"
+	"shop/search/internal/transport/http/handler"
 	"shop/shared/events"
 	"shop/shared/jwt"
 	"shop/shared/logger"
 	"shop/shared/middleware"
 	"shop/shared/rabbitmq"
 	"shop/shared/redisx"
+	"syscall"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/meilisearch/meilisearch-go"
 	"github.com/redis/go-redis/v9"
 
 	transporthttp "shop/search/internal/transport/http"
-	"shop/search/internal/transport/http/handler"
 )
 
 type App struct {
@@ -65,7 +64,7 @@ func New(cfg *config.Config) (*App, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	meili, err := meili.NewMeliClient(cfg.Meli.MeiliUrl, cfg.Meli.APIKey, ctx)
+	meiliSearch, err := meili.NewMeliClient(cfg.Meli.MeiliURL, cfg.Meli.APIKey, ctx)
 	if err != nil {
 		return nil, fmt.Errorf("meilisearch client initialization error: %w", err)
 	}
@@ -74,7 +73,7 @@ func New(cfg *config.Config) (*App, error) {
 
 	h := transporthttp.Handlers{
 		HealthHandler: handler.NewHealthHandler(),
-		ReadyzHandler: handler.NewReadyzHandler(rdb, rabbit, meili),
+		ReadyzHandler: handler.NewReadyzHandler(rdb, rabbit, meiliSearch),
 	}
 
 	m := transporthttp.Middlewares{
@@ -86,7 +85,7 @@ func New(cfg *config.Config) (*App, error) {
 	a := App{
 		cfg:    cfg,
 		log:    log,
-		meili:  meili,
+		meili:  meiliSearch,
 		rdb:    rdb,
 		rabbit: rabbit,
 		echo:   e,
@@ -107,7 +106,7 @@ func initRabbitMQ(rabbitURL string, log *slog.Logger) (*rabbitmq.RabbitClient, *
 		}
 	}
 
-	if err := declareSearchTopology(rabbit); err != nil {
+	if err = declareSearchTopology(rabbit); err != nil {
 		closeRabbit()
 		return nil, nil, nil, fmt.Errorf("failed to init rabbitmq topology: %w", err)
 	}

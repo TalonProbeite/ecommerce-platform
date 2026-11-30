@@ -5,6 +5,7 @@ include:
   - services/notification/docker-compose.prod.yaml
   - services/catalog/docker-compose.prod.yaml
   - services/order/docker-compose.prod.yaml
+  - services/search/docker-compose.prod.yaml
   - frontend/docker-compose.prod.yaml
 
 services:
@@ -28,6 +29,8 @@ services:
       catalog-nginx:
         condition: service_healthy
       order-nginx:
+        condition: service_healthy
+      search-nginx:
         condition: service_healthy
     networks:
       - shop_global
