@@ -3,18 +3,24 @@ package repository
 import (
 	"context"
 	"fmt"
-	"shop/search/internal/domain"
 	"time"
+
+	"shop/search/internal/domain"
 
 	"github.com/meilisearch/meilisearch-go"
 )
 
 type MeiliRepo struct {
 	meili meilisearch.ServiceManager
+	index meilisearch.IndexManager
 }
 
 func NewMeiliRepo(meili meilisearch.ServiceManager) *MeiliRepo {
-	return &MeiliRepo{meili: meili}
+	index := meili.Index("products")
+	return &MeiliRepo{
+		meili: meili,
+		index: index,
+	}
 }
 
 func (r *MeiliRepo) Init(ctx context.Context) error {
@@ -26,11 +32,13 @@ func (r *MeiliRepo) Init(ctx context.Context) error {
 			"available",
 			"store_id",
 			"category_id",
+			"delete_at",
+			"is_active",
 		},
 		SortableAttributes: []string{"price_per_hour"},
 	}
 
-	task, err := r.meili.Index("products").UpdateSettings(ctx, settings)
+	task, err := r.index.UpdateSettings(ctx, settings)
 	if err != nil {
 		return fmt.Errorf("update meilisearch settings: %w", err)
 	}
@@ -47,6 +55,8 @@ func (r *MeiliRepo) Search(ctx context.Context, filter *domain.SearchFilter) (*d
 	page, perPage := int64(filter.Page), int64(filter.PerPage)
 	filterSlice := []string{}
 	sort := []string{}
+
+	filterSlice = append(filterSlice, "delete_at IS NULL OR delete_at NOT EXISTS")
 
 	if filter.PriceMin != 0 {
 		filterSlice = append(filterSlice, fmt.Sprintf("price_per_hour>=%d", filter.PriceMin))
@@ -87,7 +97,7 @@ func (r *MeiliRepo) Search(ctx context.Context, filter *domain.SearchFilter) (*d
 		Sort: sort,
 	}
 
-	res, err := r.meili.Index("products").Search(ctx, filter.Q, req)
+	res, err := r.index.Search(ctx, filter.Q, req)
 	if err != nil {
 		return &domain.SearchOutput{}, err
 	}
@@ -104,4 +114,53 @@ func (r *MeiliRepo) Search(ctx context.Context, filter *domain.SearchFilter) (*d
 		TotalPages: res.TotalPages,
 		TotalHits:  res.TotalHits,
 	}, nil
+}
+
+func (r *MeiliRepo) Delete(ctx context.Context, id string) error {
+	_, err := r.index.DeleteDocument(ctx, id, nil)
+	if err != nil {
+		return fmt.Errorf("failed to delete the document %s , error:%w", id, err)
+	}
+
+	return nil
+}
+
+func (r *MeiliRepo) SoftDelete(id string, ctx context.Context) error {
+	patch := []map[string]any{
+		{
+			"id":        id,
+			"delete_at": time.Now().Unix(),
+		},
+	}
+
+	_, err := r.index.UpdateDocuments(ctx, patch, nil)
+	if err != nil {
+		return fmt.Errorf("failed to soft delete product: %s. error: %w", id, err)
+	}
+
+	return nil
+}
+
+func (r *MeiliRepo) UpsertProduct(
+	ctx context.Context,
+	product *domain.ProductUpsert,
+) error {
+	_, err := r.index.UpdateDocuments(ctx, []*domain.ProductUpsert{product}, nil)
+	if err != nil {
+		return fmt.Errorf("failed to update  document. id:%s , err:%w", product.ID, err)
+	}
+
+	return nil
+}
+
+func (r *MeiliRepo) UpsertStock(
+	ctx context.Context,
+	stock domain.StockUpsert,
+) error {
+	_, err := r.index.UpdateDocuments(ctx, []domain.StockUpsert{stock}, nil)
+	if err != nil {
+		return fmt.Errorf("failed to update  document stock . id:%s , err:%w", stock.ID, err)
+	}
+
+	return nil
 }
