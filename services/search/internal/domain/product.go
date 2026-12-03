@@ -35,3 +35,8 @@ type StockUpsert struct {
 	ID        string `json:"id"`
 	Available bool   `json:"available"`
 }
+
+type ProductTombstone struct {
+	ID       string `json:"id"`
+	DeleteAt int64  `json:"delete_at"`
+}

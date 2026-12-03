@@ -3,9 +3,8 @@ package repository
 import (
 	"context"
 	"fmt"
-	"time"
-
 	"shop/search/internal/domain"
+	"time"
 
 	"github.com/meilisearch/meilisearch-go"
 )
@@ -53,58 +52,55 @@ func (r *MeiliRepo) Init(ctx context.Context) error {
 
 func (r *MeiliRepo) Search(ctx context.Context, filter *domain.SearchFilter) (*domain.SearchOutput, error) {
 	page, perPage := int64(filter.Page), int64(filter.PerPage)
-	filterSlice := []string{}
-	sort := []string{}
 
-	filterSlice = append(filterSlice, "delete_at IS NULL OR delete_at NOT EXISTS")
+	filterSlice := []string{
+		"(delete_at IS NULL OR delete_at NOT EXISTS)",
+		"is_active = true",
+	}
 
 	if filter.PriceMin != 0 {
-		filterSlice = append(filterSlice, fmt.Sprintf("price_per_hour>=%d", filter.PriceMin))
+		filterSlice = append(filterSlice, fmt.Sprintf("price_per_hour >= %d", filter.PriceMin))
 	}
 	if filter.PriceMax != 0 {
-		filterSlice = append(filterSlice, fmt.Sprintf("price_per_hour<=%d", filter.PriceMax))
+		filterSlice = append(filterSlice, fmt.Sprintf("price_per_hour <= %d", filter.PriceMax))
 	}
 	if filter.DepositMax != 0 {
-		filterSlice = append(filterSlice, fmt.Sprintf("deposit_amount<=%d", filter.DepositMax))
+		filterSlice = append(filterSlice, fmt.Sprintf("deposit_amount <= %d", filter.DepositMax))
 	}
 	if filter.CategoryID != "" {
-		filterSlice = append(filterSlice, "category_id="+filter.CategoryID)
+		filterSlice = append(filterSlice, fmt.Sprintf(`category_id = "%s"`, filter.CategoryID)) //nolint:gocritic
 	}
 	if filter.StoreID != "" {
-		filterSlice = append(filterSlice, "store_id="+filter.StoreID)
+		filterSlice = append(filterSlice, fmt.Sprintf(`store_id = "%s"`, filter.StoreID)) //nolint:gocritic
 	}
 	if filter.Available != nil {
-		filterSlice = append(filterSlice, fmt.Sprintf("available=%t", *filter.Available))
+		filterSlice = append(filterSlice, fmt.Sprintf("available = %t", *filter.Available))
 	}
 
-	if filter.SortDirection != "" {
-		sortDir := ""
-		if filter.SortDirection != "" {
-			sortDir = filter.SortDirection
-		} else {
-			sortDir = "asc"
+	sort := []string{}
+	if filter.Sort != "" {
+		dir := filter.SortDirection
+		if dir == "" {
+			dir = "asc"
 		}
-
-		sort = append(sort, filter.SortDirection+":"+sortDir)
+		sort = append(sort, filter.Sort+":"+dir)
 	}
 
 	req := &meilisearch.SearchRequest{
 		Page:        page,
 		HitsPerPage: &perPage,
-
-		Filter: filterSlice,
-
-		Sort: sort,
+		Filter:      filterSlice,
+		Sort:        sort,
 	}
 
 	res, err := r.index.Search(ctx, filter.Q, req)
 	if err != nil {
-		return &domain.SearchOutput{}, err
+		return nil, fmt.Errorf("meilisearch search: %w", err)
 	}
 
 	items := make([]domain.Product, 0, len(res.Hits))
 	if err := res.Hits.DecodeInto(&items); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("decode search hits: %w", err)
 	}
 
 	return &domain.SearchOutput{
@@ -125,17 +121,10 @@ func (r *MeiliRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *MeiliRepo) SoftDelete(id string, ctx context.Context) error {
-	patch := []map[string]any{
-		{
-			"id":        id,
-			"delete_at": time.Now().Unix(),
-		},
-	}
-
-	_, err := r.index.UpdateDocuments(ctx, patch, nil)
+func (r *MeiliRepo) SoftDelete(ctx context.Context, product domain.ProductTombstone) error {
+	_, err := r.index.UpdateDocuments(ctx, []domain.ProductTombstone{product}, nil)
 	if err != nil {
-		return fmt.Errorf("failed to soft delete product: %s. error: %w", id, err)
+		return fmt.Errorf("failed to soft delete product: %s. error: %w", product.ID, err)
 	}
 
 	return nil
