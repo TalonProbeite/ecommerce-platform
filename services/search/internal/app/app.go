@@ -8,8 +8,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"syscall"
+	"time"
+
 	"shop/search/internal/config"
 	"shop/search/internal/infra/meili"
+	"shop/search/internal/infra/repository"
 	"shop/search/internal/transport/http/handler"
 	"shop/shared/events"
 	"shop/shared/jwt"
@@ -17,8 +21,6 @@ import (
 	"shop/shared/middleware"
 	"shop/shared/rabbitmq"
 	"shop/shared/redisx"
-	"syscall"
-	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/meilisearch/meilisearch-go"
@@ -69,6 +71,12 @@ func New(cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("meilisearch client initialization error: %w", err)
 	}
 
+	meiliRepo := repository.NewMeiliRepo(meiliSearch)
+
+	err = meiliRepo.Init(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to init index meilisearch: %w", err)
+	}
 	jwtManager := jwt.NewJWTManager(cfg.RSAPublicKey())
 
 	h := transporthttp.Handlers{
