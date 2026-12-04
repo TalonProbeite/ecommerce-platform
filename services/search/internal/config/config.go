@@ -1,11 +1,8 @@
 package config
 
 import (
-	"crypto/rsa"
-	"encoding/base64"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/ilyakaznacheev/cleanenv"
 )
 
@@ -27,30 +24,12 @@ type MeilisearchConfig struct {
 	MeiliURL string `env:"MEILI_URL" env-required:"true"`
 	APIKey   string `env:"MEILI_API_KEY" env-required:"true"`
 }
-type JWTConfig struct {
-	JwtPublicKeyBase64 string `env:"JWT_PUBLIC_KEY_BASE64" env-required:"true"`
-}
 
 type Config struct {
 	Meili  MeilisearchConfig
 	Rabbit RabbitConfig
 	Redis  RedisConfig
-	JWT    JWTConfig
 	App    AppConfig
-}
-
-func (c *Config) RSAPublicKey() *rsa.PublicKey {
-	pemBytes, err := base64.StdEncoding.DecodeString(c.JWT.JwtPublicKeyBase64)
-	if err != nil {
-		panic(err)
-	}
-
-	key, err := jwt.ParseRSAPublicKeyFromPEM(pemBytes)
-	if err != nil {
-		panic(err)
-	}
-
-	return key
 }
 
 func MustLoad() *Config {

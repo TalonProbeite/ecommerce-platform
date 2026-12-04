@@ -4,6 +4,7 @@ interface EndpointEnvironment {
   NEXT_PUBLIC_API_MODE?: string
   NEXT_PUBLIC_CATALOG_BASE_URL?: string
   NEXT_PUBLIC_ORDER_BASE_URL?: string
+  NEXT_PUBLIC_SEARCH_BASE_URL?: string
   NEXT_PUBLIC_ENABLE_REAL_CHECKOUT?: string
   VITE_API_MODE?: string
   VITE_API_URL?: string
@@ -16,6 +17,7 @@ const DEFAULT_GLOBAL_ORIGIN = 'https://localhost'
 
 // The local catalog service exposes its nginx directly on this port.
 const LOCAL_CATALOG_BASE = 'https://localhost:8444'
+const LOCAL_SEARCH_BASE = 'https://localhost:8446'
 
 const API_PREFIX = '/api/v1'
 
@@ -53,8 +55,10 @@ export interface ApiEndpoints {
   mode: ApiMode
   catalogBase: string
   orderBase?: string
+  searchBase: string
   catalogApi: string
   orderApi?: string
+  searchApi: string
   orderApiEnabled: boolean
 }
 
@@ -74,18 +78,22 @@ export function resolveApiEndpoints(env: EndpointEnvironment): ApiEndpoints {
   const mode = resolveApiMode(env)
   const catalogOverride = normalizeBaseUrl(env.NEXT_PUBLIC_CATALOG_BASE_URL)
   const orderOverride = normalizeBaseUrl(env.NEXT_PUBLIC_ORDER_BASE_URL)
+  const searchOverride = normalizeBaseUrl(env.NEXT_PUBLIC_SEARCH_BASE_URL)
 
   const catalogBase = catalogOverride ?? (mode === 'global' ? resolveGlobalBase(env, '/catalog') : LOCAL_CATALOG_BASE)
   // The global gateway exposes the Order service under /order. A local order
   // service has no stable default port, so it must be configured explicitly.
   const orderBase = orderOverride ?? (mode === 'global' ? resolveGlobalBase(env, '/order') : undefined)
+  const searchBase = searchOverride ?? (mode === 'global' ? resolveGlobalBase(env, '/search') : LOCAL_SEARCH_BASE)
 
   return {
     mode,
     catalogBase,
     orderBase,
+    searchBase,
     catalogApi: `${catalogBase}${API_PREFIX}`,
     orderApi: orderBase ? `${orderBase}${API_PREFIX}` : undefined,
+    searchApi: `${searchBase}${API_PREFIX}`,
     orderApiEnabled: orderBase !== undefined,
   }
 }
@@ -97,6 +105,8 @@ export const CATALOG_BASE_URL = endpoints.catalogBase
 export const CATALOG_API = endpoints.catalogApi
 export const ORDER_BASE_URL = endpoints.orderBase
 export const ORDER_API = endpoints.orderApi
+export const SEARCH_BASE_URL = endpoints.searchBase
+export const SEARCH_API = endpoints.searchApi
 export const IS_ORDER_API_ENABLED = endpoints.orderApiEnabled
 
 // Live catalog data is used for REAL auth mode or whenever a new-style API

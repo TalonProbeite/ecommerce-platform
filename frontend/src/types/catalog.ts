@@ -112,6 +112,40 @@ export interface ProductListParams {
   per_page?: number
 }
 
+export interface SearchProduct {
+  id: string
+  name: string
+  category_id: string
+  store_id: string
+  price_per_hour: number
+  deposit_amount: number
+  available: boolean
+  is_active: boolean
+  created_at: number
+}
+
+export interface SearchResponse {
+  items: SearchProduct[]
+  page: number
+  per_page: number
+  total_pages: number
+  total_hits: number
+}
+
+export interface CatalogSearchParams {
+  q: string
+  store_id?: string
+  category_id?: string
+  price_min?: number
+  price_max?: number
+  deposit_max?: number
+  available?: boolean
+  sort?: 'price_per_hour'
+  sort_direction?: SortDirection
+  page?: number
+  per_page?: number
+}
+
 export interface CreateStorePayload {
   name: string
   description?: string | null
