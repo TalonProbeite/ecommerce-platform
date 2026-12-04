@@ -43,13 +43,10 @@ func (s *JSONV2Serializer) Deserialize(c echo.Context, i interface{}) error {
 type Handlers struct {
 	HealthHandler *handler.HealthHandler
 	ReadyzHandler *handler.ReadyzHandler
+	SearchHandler *handler.SearchHandler
 }
 
-type Middlewares struct {
-	AuthCheck echo.MiddlewareFunc
-}
-
-func NewRouter(_ *config.Config, log *slog.Logger, h Handlers, m Middlewares) *echo.Echo {
+func NewRouter(_ *config.Config, log *slog.Logger, h Handlers) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
 	e.HidePort = true
@@ -63,5 +60,6 @@ func NewRouter(_ *config.Config, log *slog.Logger, h Handlers, m Middlewares) *e
 
 	public.GET("/healthz", h.HealthHandler.Check)
 	public.GET("/readyz", h.ReadyzHandler.Check)
+	public.GET("/search", h.SearchHandler.Search)
 	return e
 }

@@ -3,7 +3,7 @@ package domain
 import "context"
 
 type Searcher interface {
-	Search(ctx context.Context, filter *SearchFilter) (SearchOutput, error)
+	Search(ctx context.Context, filter *SearchFilter) (*SearchOutput, error)
 }
 
 type Indexer interface {

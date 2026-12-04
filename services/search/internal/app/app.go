@@ -8,19 +8,17 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"syscall"
-	"time"
-
+	"shop/search/internal/application"
 	"shop/search/internal/config"
 	"shop/search/internal/infra/meili"
 	"shop/search/internal/infra/repository"
 	"shop/search/internal/transport/http/handler"
 	"shop/shared/events"
-	"shop/shared/jwt"
 	"shop/shared/logger"
-	"shop/shared/middleware"
 	"shop/shared/rabbitmq"
 	"shop/shared/redisx"
+	"syscall"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/meilisearch/meilisearch-go"
@@ -58,7 +56,7 @@ func New(cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("failed to connect to redis: %w", err)
 	}
 
-	rabbit, _, _, err := initRabbitMQ(cfg.Rabbit.RabbitURL, log)
+	rabbit, eventPublisher, _, err := initRabbitMQ(cfg.Rabbit.RabbitURL, log)
 	if err != nil {
 		return nil, fmt.Errorf("error initializing rabbit: %w", err)
 	}
@@ -77,18 +75,16 @@ func New(cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to init index meilisearch: %w", err)
 	}
-	jwtManager := jwt.NewJWTManager(cfg.RSAPublicKey())
+
+	searchService := application.NewSearchService(meiliRepo, eventPublisher)
 
 	h := transporthttp.Handlers{
 		HealthHandler: handler.NewHealthHandler(),
 		ReadyzHandler: handler.NewReadyzHandler(rdb, rabbit, meiliSearch),
+		SearchHandler: handler.NewSearchService(searchService, log),
 	}
 
-	m := transporthttp.Middlewares{
-		AuthCheck: middleware.AuthCheck(jwtManager),
-	}
-
-	e := transporthttp.NewRouter(cfg, log, h, m)
+	e := transporthttp.NewRouter(cfg, log, h)
 
 	a := App{
 		cfg:    cfg,

@@ -3,11 +3,11 @@ package application
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
-	"time"
-
 	"shop/search/internal/domain"
 	"shop/shared/events"
+	"time"
 )
 
 type SearchService struct {
@@ -37,14 +37,17 @@ func (s *SearchService) Search(
 		Timestamp:    time.Now().Unix(),
 		ResultsCount: int(result.TotalHits),
 	})
+	if err != nil {
+		return result, errors.Join(domain.ErrNonCritical, fmt.Errorf("failed to marshal search event: %w", err))
+	}
 
 	err = s.eventPublisher.PublishEvent(
 		events.SearchPerformedEventKey,
 		events.ExchangeSearch,
-		payload,)
-
+		payload)
 	if err != nil {
-		
+		return result, errors.Join(domain.ErrNonCritical, fmt.Errorf("failed to emit search event: %w", err))
 	}
 
+	return result, nil
 }

@@ -16,7 +16,6 @@ type SearchFilter struct {
 
 func (f *SearchFilter) ToMap() map[string]any {
 	result := make(map[string]any)
-
 	if f == nil {
 		return result
 	}
@@ -24,33 +23,23 @@ func (f *SearchFilter) ToMap() map[string]any {
 	if f.Available != nil {
 		result["available"] = *f.Available
 	}
-	if f.CategoryID != "" {
-		result["category_id"] = f.CategoryID
-	}
-	if f.StoreID != "" {
-		result["store_id"] = f.StoreID
-	}
-	if f.Sort != "" {
-		result["sort"] = f.Sort
-	}
-	if f.SortDirection != "" {
-		result["sort_direction"] = f.SortDirection
-	}
-	if f.PriceMin != 0 {
-		result["price_min"] = f.PriceMin
-	}
-	if f.PriceMax != 0 {
-		result["price_max"] = f.PriceMax
-	}
-	if f.DepositMax != 0 {
-		result["deposit_max"] = f.DepositMax
-	}
-	if f.PerPage != 0 {
-		result["per_page"] = f.PerPage
-	}
-	if f.Page != 0 {
-		result["page"] = f.Page
-	}
+
+	setIfNotZero(result, "category_id", f.CategoryID)
+	setIfNotZero(result, "store_id", f.StoreID)
+	setIfNotZero(result, "sort", f.Sort)
+	setIfNotZero(result, "sort_direction", f.SortDirection)
+	setIfNotZero(result, "price_min", f.PriceMin)
+	setIfNotZero(result, "price_max", f.PriceMax)
+	setIfNotZero(result, "deposit_max", f.DepositMax)
+	setIfNotZero(result, "per_page", f.PerPage)
+	setIfNotZero(result, "page", f.Page)
 
 	return result
+}
+
+func setIfNotZero[T comparable](m map[string]any, key string, val T) {
+	var zero T
+	if val != zero {
+		m[key] = val
+	}
 }
