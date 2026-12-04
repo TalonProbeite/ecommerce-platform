@@ -80,6 +80,26 @@ services:
       retries: 3
       start_period: 5s
 
+  search-seed:
+    profiles: [ "seed" ]
+    image: shop-search-app:latest
+    build:
+      context: ..
+      dockerfile: search/Dockerfile
+    container_name: search-seed-prod
+    restart: "no"
+    env_file: .env
+    environment:
+      APP_ENV: local
+      MEILI_URL: ${MEILI_URL:-http://search-meili:7700}
+      MEILI_API_KEY: ${MEILI_API_KEY:?MEILI_API_KEY must be set in services/search/.env}
+    depends_on:
+      search-meili:
+        condition: service_healthy
+    networks:
+      - search_internal
+    command: [ "/app/search-seeder" ]
+
   search-nginx:
     image: nginx:alpine
     container_name: search-nginx-prod

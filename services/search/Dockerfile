@@ -17,7 +17,11 @@ COPY pkg/shared/ ../pkg/shared/
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -ldflags="-s -w" \
     -o /search-service \
-    ./cmd/app/main.go
+    ./cmd/app/main.go && \
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -ldflags="-s -w" \
+    -o /search-seeder \
+    ./cmd/seed/main.go
 
 
 FROM alpine:latest
@@ -32,6 +36,7 @@ RUN addgroup -S appgroup && \
 USER appuser
 
 COPY --from=builder /search-service ./search-service
+COPY --from=builder /search-seeder ./search-seeder
 
 EXPOSE 8080
 
