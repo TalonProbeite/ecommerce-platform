@@ -21,6 +21,7 @@ type fakeMeili struct {
 	mu             sync.Mutex
 	nextTask       int64
 	settingsBodies [][]byte
+	indexBodies    [][]byte
 	documentBodies [][]byte
 	failTasks      bool
 }
@@ -45,6 +46,10 @@ func (f *fakeMeili) handle(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPatch && r.URL.Path == "/indexes/products/settings":
 		body := readBody(w, r)
 		f.settingsBodies = append(f.settingsBodies, body)
+		f.writeTask(w)
+	case r.Method == http.MethodPatch && r.URL.Path == "/indexes/products":
+		body := readBody(w, r)
+		f.indexBodies = append(f.indexBodies, body)
 		f.writeTask(w)
 	case r.Method == http.MethodPut && r.URL.Path == "/indexes/products/documents":
 		body := readBody(w, r)
@@ -131,6 +136,13 @@ func TestSeederWritesDemoProductsAndSettings(t *testing.T) {
 	}
 	if !strings.Contains(string(fake.settingsBodies[0]), `"price_per_hour"`) {
 		t.Fatalf("settings do not expose price_per_hour: %s", fake.settingsBodies[0])
+	}
+
+	if len(fake.indexBodies) != 1 {
+		t.Fatalf("index update requests = %d, want 1", len(fake.indexBodies))
+	}
+	if !strings.Contains(string(fake.indexBodies[0]), `"primaryKey":"id"`) {
+		t.Fatalf("index primary key was not set: %s", fake.indexBodies[0])
 	}
 
 	if got, want := len(fake.documentBodies), 3; got != want {

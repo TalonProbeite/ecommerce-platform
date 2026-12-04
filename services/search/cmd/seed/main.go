@@ -27,7 +27,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	client, err := meili.NewMeliClient(meiliURL(), os.Getenv("MEILI_API_KEY"), ctx)
+	client, err := meili.NewMeiliClient(meiliURL(), os.Getenv("MEILI_API_KEY"), ctx)
 	if err != nil {
 		return err
 	}

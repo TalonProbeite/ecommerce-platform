@@ -12,9 +12,8 @@ import (
 
 const (
 	// IndexName is the Meilisearch index owned by the search service.
-	IndexName = "products"
+	IndexName = repository.IndexName
 
-	primaryKey   = "id"
 	batchSize    = 100
 	waitInterval = 100 * time.Millisecond
 )
@@ -53,7 +52,7 @@ func (s *Seeder) Run(ctx context.Context) (int, error) {
 		products = append(products, product.Document(createdAt))
 	}
 
-	primary := primaryKey
+	primary := repository.PrimaryKey
 	documentOptions := &meilisearch.DocumentOptions{PrimaryKey: &primary}
 
 	for start := 0; start < len(products); start += s.batchSize {

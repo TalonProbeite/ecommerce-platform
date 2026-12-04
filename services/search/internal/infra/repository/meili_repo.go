@@ -9,13 +9,22 @@ import (
 	"github.com/meilisearch/meilisearch-go"
 )
 
+const (
+	// IndexName is the Meilisearch index owned by the search service.
+	IndexName = "products"
+	// PrimaryKey is the document identifier field used by the search index.
+	PrimaryKey = "id"
+
+	taskWaitInterval = 100 * time.Millisecond
+)
+
 type MeiliRepo struct {
 	meili meilisearch.ServiceManager
 	index meilisearch.IndexManager
 }
 
 func NewMeiliRepo(meili meilisearch.ServiceManager) *MeiliRepo {
-	index := meili.Index("products")
+	index := meili.Index(IndexName)
 	return &MeiliRepo{
 		meili: meili,
 		index: index,
@@ -42,9 +51,36 @@ func (r *MeiliRepo) Init(ctx context.Context) error {
 		return fmt.Errorf("update meilisearch settings: %w", err)
 	}
 
-	_, err = r.meili.WaitForTask(ctx, task.TaskUID, 100*time.Millisecond)
+	if waitErr := r.waitForTask(ctx, task.TaskUID, "meilisearch settings update"); waitErr != nil {
+		return waitErr
+	}
+
+	task, err = r.index.UpdateIndex(ctx, &meilisearch.UpdateIndexRequestParams{PrimaryKey: PrimaryKey})
 	if err != nil {
-		return fmt.Errorf("wait for meilisearch migration: %w", err)
+		return fmt.Errorf("update meilisearch primary key: %w", err)
+	}
+
+	if waitErr := r.waitForTask(ctx, task.TaskUID, "meilisearch primary key update"); waitErr != nil {
+		return waitErr
+	}
+
+	return nil
+}
+
+func (r *MeiliRepo) waitForTask(ctx context.Context, taskUID int64, action string) error {
+	task, err := r.meili.WaitForTask(ctx, taskUID, taskWaitInterval)
+	if err != nil {
+		return fmt.Errorf("wait for %s: %w", action, err)
+	}
+
+	if task.Status != meilisearch.TaskStatusSucceeded {
+		return fmt.Errorf(
+			"%s task %d finished with status %q: %s",
+			action,
+			task.TaskUID,
+			task.Status,
+			task.Error.Message,
+		)
 	}
 
 	return nil

@@ -7,7 +7,7 @@ import (
 	"github.com/meilisearch/meilisearch-go"
 )
 
-func NewMeliClient(url, apiKey string, ctx context.Context) (meilisearch.ServiceManager, error) {
+func NewMeiliClient(url, apiKey string, ctx context.Context) (meilisearch.ServiceManager, error) {
 	client := meilisearch.New(url, meilisearch.WithAPIKey(apiKey))
 
 	_, err := client.Health(ctx)

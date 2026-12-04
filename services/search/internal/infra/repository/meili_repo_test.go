@@ -7,12 +7,67 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/meilisearch/meilisearch-go"
 
 	"shop/search/internal/domain"
 )
+
+func TestMeiliRepoInitAppliesSettingsAndPrimaryKey(t *testing.T) {
+	var settingsBody map[string]any
+	var indexBody map[string]any
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		switch {
+		case r.Method == http.MethodPatch && r.URL.Path == "/indexes/products/settings":
+			if err := json.NewDecoder(r.Body).Decode(&settingsBody); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			writeTaskResponse(w, 1)
+		case r.Method == http.MethodPatch && r.URL.Path == "/indexes/products":
+			if err := json.NewDecoder(r.Body).Decode(&indexBody); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			writeTaskResponse(w, 2)
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/tasks/"):
+			_, _ = w.Write([]byte(`{"uid":1,"indexUid":"products","status":"succeeded","type":"indexUpdate"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	client := meilisearch.New(server.URL)
+	t.Cleanup(client.Close)
+
+	if err := NewMeiliRepo(client).Init(context.Background()); err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+
+	if got, want := settingsBody["searchableAttributes"], []any{"name"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("searchableAttributes = %#v, want %#v", got, want)
+	}
+	if got, want := indexBody["primaryKey"], PrimaryKey; got != want {
+		t.Fatalf("primaryKey = %#v, want %#v", got, want)
+	}
+}
+
+func writeTaskResponse(w http.ResponseWriter, uid int64) {
+	w.WriteHeader(http.StatusAccepted)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"taskUid":    uid,
+		"indexUid":   "products",
+		"status":     "enqueued",
+		"type":       "indexUpdate",
+		"enqueuedAt": "2026-01-01T00:00:00Z",
+	})
+}
 
 func TestMeiliRepoSearcherBuildsFiltersAndDecodesHits(t *testing.T) {
 	var requestBody map[string]any

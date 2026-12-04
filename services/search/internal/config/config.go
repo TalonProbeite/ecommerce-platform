@@ -32,7 +32,7 @@ type JWTConfig struct {
 }
 
 type Config struct {
-	Meli   MeilisearchConfig
+	Meili  MeilisearchConfig
 	Rabbit RabbitConfig
 	Redis  RedisConfig
 	JWT    JWTConfig
