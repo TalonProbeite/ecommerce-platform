@@ -28,7 +28,7 @@ type ProductUpsert struct {
 	Price      int    `json:"price_per_hour"`
 	Deposit    int    `json:"deposit_amount"`
 	IsActive   bool   `json:"is_active"`
-	CreatedAt  int64  `json:"created_at"`
+	CreatedAt  int64  `json:"created_at,omitempty"`
 }
 
 type StockUpsert struct {

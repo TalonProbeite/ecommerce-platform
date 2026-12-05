@@ -18,6 +18,8 @@ const (
 	taskWaitInterval = 100 * time.Millisecond
 )
 
+var _ domain.Indexer = (*MeiliRepo)(nil)
+
 type MeiliRepo struct {
 	meili meilisearch.ServiceManager
 	index meilisearch.IndexManager
@@ -157,10 +159,15 @@ func (r *MeiliRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *MeiliRepo) SoftDelete(ctx context.Context, product domain.ProductTombstone) error {
-	_, err := r.index.UpdateDocuments(ctx, []domain.ProductTombstone{product}, nil)
+func (r *MeiliRepo) SoftDelete(ctx context.Context, id string) error {
+	tombstone := domain.ProductTombstone{
+		ID:       id,
+		DeleteAt: time.Now().Unix(),
+	}
+
+	_, err := r.index.UpdateDocuments(ctx, []domain.ProductTombstone{tombstone}, nil)
 	if err != nil {
-		return fmt.Errorf("failed to soft delete product: %s. error: %w", product.ID, err)
+		return fmt.Errorf("failed to soft delete product: %s. error: %w", tombstone.ID, err)
 	}
 
 	return nil

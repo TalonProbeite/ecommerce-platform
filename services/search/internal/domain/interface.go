@@ -7,7 +7,7 @@ type Searcher interface {
 }
 
 type Indexer interface {
-	UpsertProduct(ctx context.Context, product ProductUpsert) error
+	UpsertProduct(ctx context.Context, product *ProductUpsert) error
 	UpsertStock(ctx context.Context, stock StockUpsert) error
 	SoftDelete(ctx context.Context, id string) error
 }

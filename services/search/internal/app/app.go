@@ -13,6 +13,7 @@ import (
 	"shop/search/internal/infra/meili"
 	"shop/search/internal/infra/repository"
 	"shop/search/internal/transport/http/handler"
+	catalogtransport "shop/search/internal/transport/rabbitmq"
 	"shop/shared/events"
 	"shop/shared/logger"
 	"shop/shared/rabbitmq"
@@ -28,12 +29,14 @@ import (
 )
 
 type App struct {
-	cfg    *config.Config
-	log    *slog.Logger
-	echo   *echo.Echo
-	meili  meilisearch.ServiceManager
-	rdb    *redis.Client
-	rabbit *rabbitmq.RabbitClient
+	cfg      *config.Config
+	log      *slog.Logger
+	echo     *echo.Echo
+	meili    meilisearch.ServiceManager
+	rdb      *redis.Client
+	rabbit   *rabbitmq.RabbitClient
+	consumer *rabbitmq.Consumer
+	router   *rabbitmq.EventRouter
 }
 
 const searchCatalogQueue = "search.catalog-events"
@@ -56,7 +59,7 @@ func New(cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("failed to connect to redis: %w", err)
 	}
 
-	rabbit, eventPublisher, _, err := initRabbitMQ(cfg.Rabbit.RabbitURL, log)
+	rabbit, eventPublisher, catalogConsumer, err := initRabbitMQ(cfg.Rabbit.RabbitURL, log)
 	if err != nil {
 		return nil, fmt.Errorf("error initializing rabbit: %w", err)
 	}
@@ -78,6 +81,9 @@ func New(cfg *config.Config) (*App, error) {
 
 	searchService := application.NewSearchService(meiliRepo, eventPublisher)
 
+	catalogHandlers := catalogtransport.NewCatalogEventHandler(meiliRepo, log)
+	router := rabbitmq.NewEventRouter(catalogConsumer.ConsumerList, catalogHandlers.Handlers(), log)
+
 	h := transporthttp.Handlers{
 		HealthHandler: handler.NewHealthHandler(),
 		ReadyzHandler: handler.NewReadyzHandler(rdb, rabbit, meiliSearch),
@@ -87,12 +93,14 @@ func New(cfg *config.Config) (*App, error) {
 	e := transporthttp.NewRouter(cfg, log, h)
 
 	a := App{
-		cfg:    cfg,
-		log:    log,
-		meili:  meiliSearch,
-		rdb:    rdb,
-		rabbit: rabbit,
-		echo:   e,
+		cfg:      cfg,
+		log:      log,
+		meili:    meiliSearch,
+		rdb:      rdb,
+		rabbit:   rabbit,
+		consumer: catalogConsumer,
+		router:   router,
+		echo:     e,
 	}
 
 	return &a, nil
@@ -163,7 +171,11 @@ func (a *App) Run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	routerCtx, cancelRouter := context.WithCancel(ctx)
+	defer cancelRouter()
+
 	serverErrCh := make(chan error, 1)
+	routerErrCh := make(chan error, 1)
 
 	go func() {
 		a.log.Info("starting http server", slog.String("port", a.cfg.App.Port))
@@ -174,15 +186,39 @@ func (a *App) Run() error {
 		serverErrCh <- nil
 	}()
 
+	go func() {
+		a.log.Info("starting catalog event router")
+		routerErrCh <- a.router.Run(routerCtx)
+	}()
+
+	var runErr error
+	routerStopped := false
+
 	select {
 	case <-ctx.Done():
 		a.log.Info("shutdown signal received")
 	case err := <-serverErrCh:
 		if err != nil {
 			a.log.Error("server failed to start", slog.Any("err", err))
-			return fmt.Errorf("server failed to start: %w", err)
+			runErr = fmt.Errorf("server failed to start: %w", err)
+		}
+	case err := <-routerErrCh:
+		routerStopped = true
+		if err != nil {
+			a.log.Error("catalog event router stopped", slog.Any("err", err))
+			runErr = fmt.Errorf("catalog event router stopped: %w", err)
 		}
 	}
+
+	cancelRouter()
+
+	if !routerStopped {
+		if err := <-routerErrCh; err != nil {
+			a.log.Error("catalog event router stopped with error", slog.Any("err", err))
+		}
+	}
+
+	a.log.Info("catalog event router stopped")
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), a.cfg.App.ShutdownTimeout)
 	defer cancel()
@@ -193,7 +229,7 @@ func (a *App) Run() error {
 	}
 
 	a.log.Info("http server stopped gracefully")
-	return nil
+	return runErr
 }
 
 func (a *App) closeResources() {
