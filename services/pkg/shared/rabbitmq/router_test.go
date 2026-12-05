@@ -206,6 +206,66 @@ func TestEventRouter_Run_RoutesByKeyAcrossConsumers(t *testing.T) {
 	}
 }
 
+func TestEventRouter_Run_ProcessesDeliveriesConcurrently(t *testing.T) {
+	t.Parallel()
+
+	const workers = 3
+
+	deliveries := make(chan amqp.Delivery, workers)
+	started := make(chan struct{}, workers)
+	release := make(chan struct{})
+	ack := &fakeAcknowledger{}
+
+	var releaseOnce sync.Once
+
+	releaseWorkers := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(releaseWorkers)
+
+	r := NewEventRouter(
+		[]EventConsumer{{Queue: "q", Deliveries: deliveries}},
+		map[string]HandlerFunc{
+			"key": func(context.Context, []byte) error {
+				started <- struct{}{}
+				<-release
+
+				return nil
+			},
+		},
+		newTestLogger(),
+		WithWorkers(workers),
+	)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	done := make(chan error, 1)
+	go func() { done <- r.Run(ctx) }()
+
+	for range workers {
+		deliveries <- newDelivery("key", []byte("{}"), ack)
+	}
+
+	for i := range workers {
+		select {
+		case <-started:
+		case <-time.After(waitTimeout):
+			releaseWorkers()
+			t.Fatalf("only %d of %d workers started", i, workers)
+		}
+	}
+
+	releaseWorkers()
+	cancel()
+
+	if err := receiveErr(t, done); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if got := ack.snapshot(); len(got) != workers {
+		t.Fatalf("expected %d ack records, got %v", workers, got)
+	}
+}
+
 func TestEventRouter_Run_StopsWithoutErrorOnContextCancel(t *testing.T) {
 	t.Parallel()
 

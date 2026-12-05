@@ -12,24 +12,47 @@ import (
 
 var ErrUnrecoverable = errors.New("unrecoverable event error")
 
+const DefaultWorkers = 4
+
 type HandlerFunc func(ctx context.Context, body []byte) error
+
+type RouterOption func(*EventRouter)
+
+// WithWorkers sets how many handlers may process deliveries of one queue concurrently.
+// Use WithWorkers(1) to preserve strict per-queue ordering.
+func WithWorkers(workers int) RouterOption {
+	return func(r *EventRouter) {
+		if workers > 0 {
+			r.workers = workers
+		}
+	}
+}
 
 type EventRouter struct {
 	handlers  map[string]HandlerFunc
 	log       *slog.Logger
 	consumers []EventConsumer
+	workers   int
 }
 
 func NewEventRouter(
 	consumers []EventConsumer,
 	handlers map[string]HandlerFunc,
 	log *slog.Logger,
+	opts ...RouterOption,
 ) *EventRouter {
-	return &EventRouter{
+	router := &EventRouter{
 		consumers: consumers,
 		handlers:  handlers,
 		log:       log,
+		workers:   DefaultWorkers,
 	}
+
+	for _, opt := range opts {
+		opt(router)
+	}
+
+	return router
 }
 
 func (r *EventRouter) Run(ctx context.Context) error {
@@ -43,18 +66,20 @@ func (r *EventRouter) Run(ctx context.Context) error {
 	)
 
 	for _, c := range r.consumers {
-		wg.Add(1)
+		for range r.workers {
+			wg.Add(1)
 
-		go func() {
-			defer wg.Done()
+			go func() {
+				defer wg.Done()
 
-			if err := r.consume(ctx, c); err != nil {
-				once.Do(func() {
-					runErr = err
-					cancel()
-				})
-			}
-		}()
+				if err := r.consume(ctx, c); err != nil {
+					once.Do(func() {
+						runErr = err
+						cancel()
+					})
+				}
+			}()
+		}
 	}
 
 	wg.Wait()
