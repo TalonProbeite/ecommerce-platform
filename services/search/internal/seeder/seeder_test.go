@@ -117,7 +117,7 @@ func TestSeederWritesDemoProductsAndSettings(t *testing.T) {
 	client := meilisearch.New(server.URL)
 	t.Cleanup(client.Close)
 
-	seed := New(client)
+	seed := New(client, "https://cdn.test/catalog")
 	seed.now = func() time.Time { return time.Unix(1_700_000_000, 0) }
 
 	count, err := seed.Run(context.Background())
@@ -178,6 +178,16 @@ func TestSeederWritesDemoProductsAndSettings(t *testing.T) {
 	if first.CreatedAt != 1_700_000_000 {
 		t.Errorf("first document created_at = %d", first.CreatedAt)
 	}
+
+	namespace, ok := parseUUID(first.ID)
+	if !ok {
+		t.Fatalf("first document id is not a UUID: %q", first.ID)
+	}
+	imageID := uuid5WithNamespace(namespace, "demo-image/0")
+	wantImageURL := "https://cdn.test/catalog/stores/" + first.StoreID + "/products/" + first.ID + "/" + imageID + ".png"
+	if first.MainImageURL != wantImageURL {
+		t.Errorf("first document main_image_url = %q, want %q", first.MainImageURL, wantImageURL)
+	}
 }
 
 func TestSeederReturnsErrorWhenTaskFails(t *testing.T) {
@@ -187,7 +197,7 @@ func TestSeederReturnsErrorWhenTaskFails(t *testing.T) {
 	client := meilisearch.New(server.URL)
 	t.Cleanup(client.Close)
 
-	if _, err := New(client).Run(context.Background()); err == nil {
+	if _, err := New(client, "").Run(context.Background()); err == nil {
 		t.Fatal("Run() error = nil, want task failure")
 	}
 }

@@ -30,6 +30,8 @@ func (h *CatalogEventHandler) Handlers() map[string]sharedrabbit.HandlerFunc {
 		events.ProductCreatedEventKey:  h.HandleProductCreated,
 		events.ProductUpdatedEventKey:  h.HandleProductUpdated,
 		events.ProductDeletedEventKey:  h.HandleProductDeleted,
+		events.ProductImageAddedKey:    h.HandleProductImageAdded,
+		events.ProductImageUpdatedKey:  h.HandleProductImageUpdated,
 		events.CategoryCreatedEventKey: h.HandleCategoryCreated,
 		events.CategoryUpdatedEventKey: h.HandleCategoryUpdated,
 		events.CategoryDeletedEventKey: h.HandleCategoryDeleted,
@@ -63,6 +65,58 @@ func (h *CatalogEventHandler) HandleProductDeleted(ctx context.Context, body []b
 	}
 
 	h.log.InfoContext(ctx, "product removed from search index", slog.String("product_id", event.ID))
+
+	return nil
+}
+
+func (h *CatalogEventHandler) HandleProductImageAdded(ctx context.Context, body []byte) error {
+	return h.upsertProductImage(ctx, events.ProductImageAddedKey, body, true)
+}
+
+func (h *CatalogEventHandler) HandleProductImageUpdated(ctx context.Context, body []byte) error {
+	return h.upsertProductImage(ctx, events.ProductImageUpdatedKey, body, false)
+}
+
+func (h *CatalogEventHandler) upsertProductImage(
+	ctx context.Context,
+	eventKey string,
+	body []byte,
+	requireImage bool,
+) error {
+	var event dto.ProductImageData
+
+	if err := json.Unmarshal(body, &event); err != nil {
+		return fmt.Errorf("unmarshal %s event: %w: %w", eventKey, err, sharedrabbit.ErrUnrecoverable)
+	}
+
+	if event.ProductID == "" {
+		return fmt.Errorf("%s event requires product_id: %w", eventKey, sharedrabbit.ErrUnrecoverable)
+	}
+
+	if requireImage && event.ImageID == "" {
+		return fmt.Errorf("%s event requires image_id: %w", eventKey, sharedrabbit.ErrUnrecoverable)
+	}
+
+	if event.MainImageURL != nil && *event.MainImageURL == "" {
+		event.MainImageURL = nil
+	}
+
+	image := domain.ProductImageUpsert{
+		ID:           event.ProductID,
+		MainImageURL: event.MainImageURL,
+	}
+
+	if err := h.indexer.UpsertProductImage(ctx, image); err != nil {
+		return fmt.Errorf("update main image for product %s: %w", event.ProductID, err)
+	}
+
+	h.log.InfoContext(
+		ctx,
+		"product main image updated in search index",
+		slog.String("routing_key", eventKey),
+		slog.String("product_id", event.ProductID),
+		slog.String("image_id", event.ImageID),
+	)
 
 	return nil
 }

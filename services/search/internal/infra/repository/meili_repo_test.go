@@ -181,6 +181,45 @@ func TestMeiliRepoSearcherBuildsFiltersAndDecodesHits(t *testing.T) {
 	}
 }
 
+func TestMeiliRepoUpsertProductImageUpdatesOnlyTheMainImage(t *testing.T) {
+	var requestBody []map[string]any
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut || r.URL.Path != "/indexes/products/documents" {
+			http.NotFound(w, r)
+			return
+		}
+
+		if err := json.NewDecoder(r.Body).Decode(&requestBody); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		writeTaskResponse(w, 1)
+	}))
+	t.Cleanup(server.Close)
+
+	client := meilisearch.New(server.URL)
+	t.Cleanup(client.Close)
+
+	imageURL := "https://cdn.test/main.png"
+	err := NewMeiliRepo(client).UpsertProductImage(context.Background(), domain.ProductImageUpsert{
+		ID:           "product-id",
+		MainImageURL: &imageURL,
+	})
+	if err != nil {
+		t.Fatalf("UpsertProductImage() error = %v", err)
+	}
+
+	want := []map[string]any{{
+		"id":             "product-id",
+		"main_image_url": imageURL,
+	}}
+	if !reflect.DeepEqual(requestBody, want) {
+		t.Fatalf("request body = %#v, want %#v", requestBody, want)
+	}
+}
+
 func TestMeiliRepoSearcherDefaultsSortDirectionToAscending(t *testing.T) {
 	var requestBody map[string]any
 

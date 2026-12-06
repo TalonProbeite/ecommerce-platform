@@ -45,6 +45,8 @@ var searchCatalogRoutingKeys = []string{
 	events.ProductCreatedEventKey,
 	events.ProductUpdatedEventKey,
 	events.ProductDeletedEventKey,
+	events.ProductImageAddedKey,
+	events.ProductImageUpdatedKey,
 	events.CategoryCreatedEventKey,
 	events.CategoryUpdatedEventKey,
 	events.CategoryDeletedEventKey,

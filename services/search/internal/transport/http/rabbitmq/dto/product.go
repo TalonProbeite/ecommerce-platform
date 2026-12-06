@@ -9,3 +9,12 @@ type ProductData struct {
 	PricePerHour  int    `json:"price_per_hour" validate:"required,gt=0"`
 	DepositAmount int    `json:"deposit_amount"`
 }
+
+type ProductImageData struct {
+	URL          *string `json:"url"`
+	MainImageURL *string `json:"main_image_url"`
+	ProductID    string  `json:"product_id"`
+	StoreID      string  `json:"store_id"`
+	ImageID      string  `json:"image_id"`
+	IsMain       bool    `json:"is_main"`
+}

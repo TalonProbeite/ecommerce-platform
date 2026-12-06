@@ -44,8 +44,11 @@ MongoDB database name comes from `MONGO_DB` inside the database container
 upserts 216 DEMO products into the `products` Meilisearch index. Product,
 category, and store identifiers are UUIDv5 values generated from the same
 deterministic namespace and keys as the catalog seeder, so search results point
-at the same catalog entities. The seeder applies the search index settings and
-uses document upserts, so repeated runs are idempotent. It refuses to run when
+at the same catalog entities. Each document also carries the `main_image_url`
+of the deterministic DEMO main image written by the catalog seeder; override
+the public media base with `CATALOG_MEDIA_PUBLIC_URL` when the catalog uses a
+different CDN URL. The seeder applies the search index settings and uses
+document upserts, so repeated runs are idempotent. It refuses to run when
 `APP_ENV=production`.
 
 ## Accounts

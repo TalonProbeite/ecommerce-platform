@@ -92,7 +92,7 @@ func TestProductDocumentUsesSearchIndexShape(t *testing.T) {
 		IsActive:      true,
 	}
 
-	document := product.Document(1_700_000_000)
+	document := product.Document(1_700_000_000, DefaultMediaBaseURL)
 
 	if document.ID != product.ID || document.Name != product.Name {
 		t.Fatalf("document identity = %#v", document)
@@ -114,7 +114,7 @@ func TestProductDocumentUsesSearchIndexShape(t *testing.T) {
 func TestProductDocumentMarksSoldOutProductUnavailable(t *testing.T) {
 	product := Product{StockQuantity: 2, StockReserved: 2}
 
-	if product.Document(0).Available {
+	if product.Document(0, DefaultMediaBaseURL).Available {
 		t.Fatal("expected product with no free stock to be unavailable")
 	}
 }

@@ -33,7 +33,7 @@ func run() error {
 	}
 	defer client.Close()
 
-	count, err := seeder.New(client).Run(ctx)
+	count, err := seeder.New(client, mediaBaseURL()).Run(ctx)
 	if err != nil {
 		return err
 	}
@@ -49,4 +49,12 @@ func meiliURL() string {
 	}
 
 	return defaultMeiliURL
+}
+
+func mediaBaseURL() string {
+	if url := os.Getenv("CATALOG_MEDIA_PUBLIC_URL"); url != "" {
+		return url
+	}
+
+	return seeder.DefaultMediaBaseURL
 }

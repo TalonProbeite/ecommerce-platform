@@ -16,6 +16,7 @@ import (
 
 type fakeIndexer struct {
 	products []domain.ProductUpsert
+	images   []domain.ProductImageUpsert
 	stocks   []domain.StockUpsert
 	deletes  []string
 	err      error
@@ -23,6 +24,12 @@ type fakeIndexer struct {
 
 func (f *fakeIndexer) UpsertProduct(_ context.Context, product *domain.ProductUpsert) error {
 	f.products = append(f.products, *product)
+
+	return f.err
+}
+
+func (f *fakeIndexer) UpsertProductImage(_ context.Context, image domain.ProductImageUpsert) error {
+	f.images = append(f.images, image)
 
 	return f.err
 }
@@ -52,6 +59,8 @@ func TestCatalogEventHandler_HandlersCoverCatalogRoutingKeys(t *testing.T) {
 		events.ProductCreatedEventKey,
 		events.ProductUpdatedEventKey,
 		events.ProductDeletedEventKey,
+		events.ProductImageAddedKey,
+		events.ProductImageUpdatedKey,
 		events.CategoryCreatedEventKey,
 		events.CategoryUpdatedEventKey,
 		events.CategoryDeletedEventKey,
@@ -210,6 +219,83 @@ func TestCatalogEventHandler_ProductDeletedSoftDeletesDocument(t *testing.T) {
 	}
 }
 
+func TestCatalogEventHandler_ProductImageEventsUpdateMainImage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		key       string
+		body      string
+		want      domain.ProductImageUpsert
+		expectErr bool
+	}{
+		{
+			name: "added image sets main image URL",
+			key:  events.ProductImageAddedKey,
+			body: `{"product_id":"product-id","image_id":"image-id","main_image_url":"https://cdn.test/main.png"}`,
+			want: domain.ProductImageUpsert{
+				ID:           "product-id",
+				MainImageURL: stringPointer("https://cdn.test/main.png"),
+			},
+		},
+		{
+			name: "updated image clears missing main image",
+			key:  events.ProductImageUpdatedKey,
+			body: `{"product_id":"product-id","image_id":"image-id","main_image_url":null}`,
+			want: domain.ProductImageUpsert{
+				ID:           "product-id",
+				MainImageURL: nil,
+			},
+		},
+		{
+			name:      "added image requires image id",
+			key:       events.ProductImageAddedKey,
+			body:      `{"product_id":"product-id","main_image_url":"https://cdn.test/main.png"}`,
+			expectErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			indexer := &fakeIndexer{}
+			handlers := newTestCatalogHandler(indexer).Handlers()
+
+			err := handlers[tc.key](context.Background(), []byte(tc.body))
+			if tc.expectErr {
+				if !errors.Is(err, sharedrabbit.ErrUnrecoverable) {
+					t.Fatalf("handler error = %v, want ErrUnrecoverable", err)
+				}
+
+				return
+			}
+			if err != nil {
+				t.Fatalf("handler returned error: %v", err)
+			}
+
+			if len(indexer.images) != 1 {
+				t.Fatalf("upserted images = %d, want 1", len(indexer.images))
+			}
+			if got := indexer.images[0]; got.ID != tc.want.ID || !sameStringPointer(got.MainImageURL, tc.want.MainImageURL) {
+				t.Fatalf("upserted image = %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}
+
+func stringPointer(value string) *string {
+	return &value
+}
+
+func sameStringPointer(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+
+	return *a == *b
+}
+
 func TestCatalogEventHandler_CategoryEventsHaveNoIndexSideEffects(t *testing.T) {
 	t.Parallel()
 
@@ -242,6 +328,8 @@ func TestCatalogEventHandler_InvalidPayloadIsUnrecoverable(t *testing.T) {
 		events.ProductCreatedEventKey,
 		events.ProductUpdatedEventKey,
 		events.ProductDeletedEventKey,
+		events.ProductImageAddedKey,
+		events.ProductImageUpdatedKey,
 		events.CategoryCreatedEventKey,
 		events.StockChangedEventKey,
 	} {
@@ -262,6 +350,8 @@ func TestCatalogEventHandler_MissingProductIDIsUnrecoverable(t *testing.T) {
 		events.ProductCreatedEventKey,
 		events.ProductUpdatedEventKey,
 		events.ProductDeletedEventKey,
+		events.ProductImageAddedKey,
+		events.ProductImageUpdatedKey,
 		events.StockChangedEventKey,
 	} {
 		err := handlers[key](context.Background(), []byte(`{"name":"Drill"}`))
@@ -299,6 +389,16 @@ func TestCatalogEventHandler_IndexerErrorsAreRetryable(t *testing.T) {
 			name: "product delete",
 			key:  events.ProductDeletedEventKey,
 			body: `{"product_id":"product-id"}`,
+		},
+		{
+			name: "product image added",
+			key:  events.ProductImageAddedKey,
+			body: `{"product_id":"product-id","image_id":"image-id","main_image_url":"https://cdn.test/image.png"}`,
+		},
+		{
+			name: "product image updated",
+			key:  events.ProductImageUpdatedKey,
+			body: `{"product_id":"product-id","image_id":"image-id","main_image_url":null}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -121,6 +121,7 @@ services:
       APP_ENV: local
       MEILI_URL: ${MEILI_URL:-http://search-meili:7700}
       MEILI_API_KEY: ${MEILI_API_KEY:-search_master_key}
+      CATALOG_MEDIA_PUBLIC_URL: ${CATALOG_MEDIA_PUBLIC_URL:-https://localhost/catalog/media/catalog}
     depends_on:
       search-meili:
         condition: service_healthy

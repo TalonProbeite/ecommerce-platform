@@ -18,21 +18,30 @@ const (
 	waitInterval = 100 * time.Millisecond
 )
 
+// DefaultMediaBaseURL matches the DEMO Catalog public image URL.
+const DefaultMediaBaseURL = "https://localhost/catalog/media/catalog"
+
 // Seeder writes the deterministic DEMO catalog into Meilisearch.
 type Seeder struct {
-	client    meilisearch.ServiceManager
-	index     meilisearch.IndexManager
-	now       func() time.Time
-	batchSize int
+	client       meilisearch.ServiceManager
+	index        meilisearch.IndexManager
+	now          func() time.Time
+	mediaBaseURL string
+	batchSize    int
 }
 
 // New creates a seeder for the search service index.
-func New(client meilisearch.ServiceManager) *Seeder {
+func New(client meilisearch.ServiceManager, mediaBaseURL string) *Seeder {
+	if mediaBaseURL == "" {
+		mediaBaseURL = DefaultMediaBaseURL
+	}
+
 	return &Seeder{
-		client:    client,
-		index:     client.Index(IndexName),
-		now:       time.Now,
-		batchSize: batchSize,
+		client:       client,
+		index:        client.Index(IndexName),
+		now:          time.Now,
+		batchSize:    batchSize,
+		mediaBaseURL: mediaBaseURL,
 	}
 }
 
@@ -49,7 +58,7 @@ func (s *Seeder) Run(ctx context.Context) (int, error) {
 
 	products := make([]domain.Product, 0, len(dataset.Products))
 	for _, product := range dataset.Products {
-		products = append(products, product.Document(createdAt))
+		products = append(products, product.Document(createdAt, s.mediaBaseURL))
 	}
 
 	primary := repository.PrimaryKey

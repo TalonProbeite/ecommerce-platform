@@ -185,6 +185,18 @@ func (r *MeiliRepo) UpsertProduct(
 	return nil
 }
 
+func (r *MeiliRepo) UpsertProductImage(
+	ctx context.Context,
+	image domain.ProductImageUpsert,
+) error {
+	_, err := r.index.UpdateDocuments(ctx, []domain.ProductImageUpsert{image}, nil)
+	if err != nil {
+		return fmt.Errorf("failed to update document image. id:%s , err:%w", image.ID, err)
+	}
+
+	return nil
+}
+
 func (r *MeiliRepo) UpsertStock(
 	ctx context.Context,
 	stock domain.StockUpsert,

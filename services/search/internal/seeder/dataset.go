@@ -2,8 +2,10 @@ package seeder
 
 import (
 	"crypto/sha1" //nolint:gosec // UUIDv5 is defined in terms of SHA-1.
+	"encoding/hex"
 	"fmt"
 	"shop/search/internal/domain"
+	"strings"
 )
 
 // The dataset is generated in code so the seeder does not depend on external
@@ -274,24 +276,43 @@ func (d *DemoDataset) Make() Dataset {
 }
 
 // Document converts a DEMO product into the document shape used by the search index.
-func (p *Product) Document(createdAt int64) domain.Product {
+// The main image URL points at the same deterministic object the Catalog seeder
+// writes for the product's first (main) DEMO image.
+func (p *Product) Document(createdAt int64, mediaBaseURL string) domain.Product {
 	return domain.Product{
-		ID:         p.ID,
-		Name:       p.Name,
-		CategoryID: p.CategoryID,
-		StoreID:    p.StoreID,
-		Price:      p.PricePerHour,
-		Deposit:    p.DepositAmount,
-		Available:  p.StockQuantity-p.StockReserved > 0,
-		IsActive:   p.IsActive,
-		CreatedAt:  createdAt,
+		ID:           p.ID,
+		Name:         p.Name,
+		CategoryID:   p.CategoryID,
+		StoreID:      p.StoreID,
+		Price:        p.PricePerHour,
+		Deposit:      p.DepositAmount,
+		Available:    p.StockQuantity-p.StockReserved > 0,
+		IsActive:     p.IsActive,
+		MainImageURL: p.mainImageURL(mediaBaseURL),
+		CreatedAt:    createdAt,
 	}
 }
 
+func (p *Product) mainImageURL(mediaBaseURL string) string {
+	namespace, ok := parseUUID(p.ID)
+	if !ok {
+		return ""
+	}
+
+	imageID := uuid5WithNamespace(namespace, "demo-image/0")
+	objectKey := fmt.Sprintf("stores/%s/products/%s/%s.png", p.StoreID, p.ID, imageID)
+
+	return strings.TrimRight(mediaBaseURL, "/") + "/" + objectKey
+}
+
 func uuid5(key string) string {
+	return uuid5WithNamespace(uuidNamespaceBytes, demoSeedNamespace+key)
+}
+
+func uuid5WithNamespace(namespace [16]byte, name string) string {
 	hash := sha1.New() //nolint:gosec // UUIDv5 is defined in terms of SHA-1.
-	_, _ = hash.Write(uuidNamespaceBytes[:])
-	_, _ = hash.Write([]byte(demoSeedNamespace + key))
+	_, _ = hash.Write(namespace[:])
+	_, _ = hash.Write([]byte(name))
 
 	sum := hash.Sum(nil)
 	sum[6] = (sum[6] & 0x0f) | 0x50
@@ -305,4 +326,22 @@ func uuid5(key string) string {
 		sum[8:10],
 		sum[10:16],
 	)
+}
+
+func parseUUID(value string) ([16]byte, bool) {
+	var namespace [16]byte
+
+	cleaned := strings.ReplaceAll(value, "-", "")
+	if len(cleaned) != 32 {
+		return namespace, false
+	}
+
+	decoded, err := hex.DecodeString(cleaned)
+	if err != nil {
+		return namespace, false
+	}
+
+	copy(namespace[:], decoded)
+
+	return namespace, true
 }
