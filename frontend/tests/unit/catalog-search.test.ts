@@ -97,6 +97,7 @@ test('search responses map onto catalog product pages', () => {
       deposit_amount: 5000,
       available: true,
       is_active: true,
+      main_image_url: 'https://cdn.test/main.png',
       created_at: 1_700_000_000,
     }],
     page: 2,
@@ -115,7 +116,7 @@ test('search responses map onto catalog product pages', () => {
     price_per_hour: 1500,
     deposit_amount: 5000,
     is_active: true,
-    main_image_url: null,
+    main_image_url: 'https://cdn.test/main.png',
     created_at: '2023-11-14T22:13:20.000Z',
   }])
   assert.deepEqual(page.meta, {

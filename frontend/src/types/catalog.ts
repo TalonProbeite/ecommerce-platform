@@ -121,6 +121,7 @@ export interface SearchProduct {
   deposit_amount: number
   available: boolean
   is_active: boolean
+  main_image_url?: string | null
   created_at: number
 }
 

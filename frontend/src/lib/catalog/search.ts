@@ -80,7 +80,7 @@ function toSearchProduct(item: SearchProduct): Product {
     price_per_hour: item.price_per_hour,
     deposit_amount: item.deposit_amount,
     is_active: item.is_active,
-    main_image_url: null,
+    main_image_url: item.main_image_url ?? null,
     created_at: item.created_at > 0 ? new Date(item.created_at * 1000).toISOString() : null,
   }
 }
