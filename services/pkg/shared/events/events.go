@@ -16,6 +16,8 @@ const (
 	ProductCreatedEventKey  = "product.created"
 	ProductUpdatedEventKey  = "product.updated"
 	ProductDeletedEventKey  = "product.deleted"
+	ProductImageAddedKey    = "product.image.added"
+	ProductImageUpdatedKey  = "product.image.updated"
 	CategoryCreatedEventKey = "category.created"
 	CategoryUpdatedEventKey = "category.updated"
 	CategoryDeletedEventKey = "category.deleted"

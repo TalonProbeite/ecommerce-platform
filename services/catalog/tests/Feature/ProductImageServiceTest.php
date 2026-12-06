@@ -23,6 +23,7 @@ use Ramsey\Uuid\Uuid;
 use ReflectionProperty;
 use SplFileInfo;
 use Tests\PostgresTestCase;
+use Tests\Support\Fakes\FakeOutboxWriter;
 
 class ProductImageServiceTest extends PostgresTestCase
 {
@@ -184,6 +185,7 @@ class ProductImageServiceTest extends PostgresTestCase
             2,
             ['image/png' => 'png'],
             app(ProductCache::class),
+            new FakeOutboxWriter(),
         );
     }
 

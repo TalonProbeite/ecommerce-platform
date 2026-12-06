@@ -11,6 +11,8 @@ use App\Messaging\Events\CategoryDeleted;
 use App\Messaging\Events\ProductCreated;
 use App\Messaging\Events\ProductUpdated;
 use App\Messaging\Events\ProductDeleted;
+use App\Messaging\Events\ProductImageAdded;
+use App\Messaging\Events\ProductImageUpdated;
 use App\Messaging\Events\StockChanged;
 use App\Messaging\Events\StockReserved;
 use App\Messaging\Events\StockReservationFailed;
@@ -38,6 +40,22 @@ class EventContractTest extends TestCase
             }
         }
         yield 'product.deleted' => [new ProductDeleted('product', 'store'), 'product.deleted', ['product_id' => 'product', 'store_id' => 'store']];
+        yield 'product.image.added' => [new ProductImageAdded('product', 'store', 'image', 'https://cdn.test/main.png', true, 'https://cdn.test/main.png'), 'product.image.added', [
+            'product_id' => 'product',
+            'store_id' => 'store',
+            'image_id' => 'image',
+            'url' => 'https://cdn.test/main.png',
+            'is_main' => true,
+            'main_image_url' => 'https://cdn.test/main.png',
+        ]];
+        yield 'product.image.updated' => [new ProductImageUpdated('product', 'store', 'image', null, false, null), 'product.image.updated', [
+            'product_id' => 'product',
+            'store_id' => 'store',
+            'image_id' => 'image',
+            'url' => null,
+            'is_main' => false,
+            'main_image_url' => null,
+        ]];
         foreach ([CategoryCreated::class => 'category.created', CategoryUpdated::class => 'category.updated'] as $class => $key) {
             foreach ([null, 'parent'] as $parent) {
                 yield $key . ($parent ?? 'root') => [new $class('category', 'store', 'Инструменты', 'tools', $parent), $key,

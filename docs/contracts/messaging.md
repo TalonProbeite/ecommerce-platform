@@ -112,6 +112,8 @@ by Order or Notification.
 | `catalog.events` | `product.created` | Order | `order.catalog-events` |
 | `catalog.events` | `product.updated` | Order | `order.catalog-events` |
 | `catalog.events` | `product.deleted` | Order | `order.catalog-events` |
+| `catalog.events` | `product.image.added` | Search | `search.catalog-events` |
+| `catalog.events` | `product.image.updated` | Search | `search.catalog-events` |
 | `catalog.events` | `stock.changed` | — | — |
 | `catalog.events` | `category.created` | — | — |
 | `catalog.events` | `category.updated` | — | — |
@@ -237,6 +239,53 @@ Example:
   "occurred_at": "2026-11-20T10:00:00.123456+00:00",
   "product_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
   "store_id": "3d9a1c2e-4b5f-4a6d-9e8f-1a2b3c4d5e6f"
+}
+```
+
+### `product.image.added` / `product.image.updated`
+
+Both routing keys describe a change to a product image. The Search service uses
+`main_image_url` to keep the product document's main image in sync. When the
+product has no images left, `main_image_url` is `null`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `product_id` | UUID string | Product identifier. |
+| `store_id` | UUID string | Store that owns the product. |
+| `image_id` | UUID string | Image the event refers to. For a cleared main image, this is the deleted image. |
+| `url` | string or null | Public URL of the image, or `null` when it was removed. |
+| `is_main` | boolean | Whether the referenced image is the product's main image after the change. |
+| `main_image_url` | string or null | Current public URL of the product's main image, or `null` if none remain. |
+
+Example (`product.image.added`):
+
+```json
+{
+  "event_id": "018f3c52-6b0e-7f5a-9c1d-2f3a4b5c6d7e",
+  "schema_version": 1,
+  "occurred_at": "2026-11-20T10:00:00.123456+00:00",
+  "product_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "store_id": "3d9a1c2e-4b5f-4a6d-9e8f-1a2b3c4d5e6f",
+  "image_id": "0d1c7d4e-2b6a-4f0b-8f2e-6f5a4b3c2d1e",
+  "url": "https://localhost/catalog/media/catalog/stores/3d9a1c2e-4b5f-4a6d-9e8f-1a2b3c4d5e6f/products/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/0d1c7d4e-2b6a-4f0b-8f2e-6f5a4b3c2d1e.png",
+  "is_main": true,
+  "main_image_url": "https://localhost/catalog/media/catalog/stores/3d9a1c2e-4b5f-4a6d-9e8f-1a2b3c4d5e6f/products/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/0d1c7d4e-2b6a-4f0b-8f2e-6f5a4b3c2d1e.png"
+}
+```
+
+Example (`product.image.updated` clearing the last image):
+
+```json
+{
+  "event_id": "018f3c52-6b0e-7f5a-9c1d-2f3a4b5c6d7e",
+  "schema_version": 1,
+  "occurred_at": "2026-11-20T10:00:00.123456+00:00",
+  "product_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "store_id": "3d9a1c2e-4b5f-4a6d-9e8f-1a2b3c4d5e6f",
+  "image_id": "0d1c7d4e-2b6a-4f0b-8f2e-6f5a4b3c2d1e",
+  "url": null,
+  "is_main": false,
+  "main_image_url": null
 }
 ```
 

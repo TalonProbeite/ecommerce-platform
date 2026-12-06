@@ -9,6 +9,8 @@ final class RoutingKeys
     public const PRODUCT_CREATED = 'product.created';
     public const PRODUCT_UPDATED = 'product.updated';
     public const PRODUCT_DELETED = 'product.deleted';
+    public const PRODUCT_IMAGE_ADDED = 'product.image.added';
+    public const PRODUCT_IMAGE_UPDATED = 'product.image.updated';
 
     public const CATEGORY_CREATED = 'category.created';
     public const CATEGORY_UPDATED = 'category.updated';
@@ -27,6 +29,8 @@ final class RoutingKeys
             self::PRODUCT_CREATED,
             self::PRODUCT_UPDATED,
             self::PRODUCT_DELETED,
+            self::PRODUCT_IMAGE_ADDED,
+            self::PRODUCT_IMAGE_UPDATED,
             self::CATEGORY_CREATED,
             self::CATEGORY_UPDATED,
             self::CATEGORY_DELETED,

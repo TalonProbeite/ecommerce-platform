@@ -46,6 +46,8 @@ final readonly class OutboxWriter implements OutboxWriterInterface
             RoutingKeys::PRODUCT_CREATED,
             RoutingKeys::PRODUCT_UPDATED,
             RoutingKeys::PRODUCT_DELETED,
+            RoutingKeys::PRODUCT_IMAGE_ADDED,
+            RoutingKeys::PRODUCT_IMAGE_UPDATED,
             RoutingKeys::STOCK_CHANGED => 'product_id',
             RoutingKeys::CATEGORY_CREATED,
             RoutingKeys::CATEGORY_UPDATED,

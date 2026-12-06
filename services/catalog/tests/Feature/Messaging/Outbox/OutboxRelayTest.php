@@ -11,6 +11,8 @@ use App\Messaging\Events\CategoryDeleted;
 use App\Messaging\Events\CategoryUpdated;
 use App\Messaging\Events\ProductCreated;
 use App\Messaging\Events\ProductDeleted;
+use App\Messaging\Events\ProductImageAdded;
+use App\Messaging\Events\ProductImageUpdated;
 use App\Messaging\Events\ProductUpdated;
 use App\Messaging\Events\StockChanged;
 use App\Messaging\Events\StockReservationFailed;
@@ -282,6 +284,8 @@ final class OutboxRelayTest extends PostgresTestCase
             RoutingKeys::PRODUCT_CREATED => [new ProductCreated('product-1', 'store-1', 'Drill', 100, 'category-1', 0, true), 'product-1'],
             RoutingKeys::PRODUCT_UPDATED => [new ProductUpdated('product-2', 'store-1', 'Drill', 100, 'category-1', 0, true), 'product-2'],
             RoutingKeys::PRODUCT_DELETED => [new ProductDeleted('product-3', 'store-1'), 'product-3'],
+            RoutingKeys::PRODUCT_IMAGE_ADDED => [new ProductImageAdded('product-5', 'store-1', 'image-1', 'https://cdn.test/a.png', true, 'https://cdn.test/a.png'), 'product-5'],
+            RoutingKeys::PRODUCT_IMAGE_UPDATED => [new ProductImageUpdated('product-6', 'store-1', 'image-2', null, false, null), 'product-6'],
             RoutingKeys::CATEGORY_CREATED => [new CategoryCreated('category-1', 'store-1', 'Tools', 'tools', null), 'category-1'],
             RoutingKeys::CATEGORY_UPDATED => [new CategoryUpdated('category-2', 'store-1', 'Tools', 'tools', null), 'category-2'],
             RoutingKeys::CATEGORY_DELETED => [new CategoryDeleted('category-3', 'store-1'), 'category-3'],

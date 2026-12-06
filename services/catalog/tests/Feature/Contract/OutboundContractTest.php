@@ -10,6 +10,8 @@ use App\Messaging\Events\CategoryDeleted;
 use App\Messaging\Events\CategoryUpdated;
 use App\Messaging\Events\ProductCreated;
 use App\Messaging\Events\ProductDeleted;
+use App\Messaging\Events\ProductImageAdded;
+use App\Messaging\Events\ProductImageUpdated;
 use App\Messaging\Events\ProductUpdated;
 use App\Messaging\Events\StockChanged;
 use App\Messaging\Events\StockReservationFailed;
@@ -94,6 +96,32 @@ final class OutboundContractTest extends PostgresTestCase
             ProductDeleted::fromModel(self::productModel()),
             ['product_id', 'store_id'],
             ['product_id' => 'string', 'store_id' => 'string'],
+        ];
+
+        yield 'product.image.added' => [
+            new ProductImageAdded('product-1', 'store-1', 'image-1', 'https://cdn.test/main.png', true, 'https://cdn.test/main.png'),
+            ['product_id', 'store_id', 'image_id', 'url', 'is_main', 'main_image_url'],
+            [
+                'product_id' => 'string',
+                'store_id' => 'string',
+                'image_id' => 'string',
+                'url' => 'string',
+                'is_main' => 'bool',
+                'main_image_url' => 'string',
+            ],
+        ];
+
+        yield 'product.image.updated' => [
+            new ProductImageUpdated('product-1', 'store-1', 'image-1', null, false, null),
+            ['product_id', 'store_id', 'image_id', 'url', 'is_main', 'main_image_url'],
+            [
+                'product_id' => 'string',
+                'store_id' => 'string',
+                'image_id' => 'string',
+                'url' => 'null',
+                'is_main' => 'bool',
+                'main_image_url' => 'null',
+            ],
         ];
 
         yield 'category.created' => [

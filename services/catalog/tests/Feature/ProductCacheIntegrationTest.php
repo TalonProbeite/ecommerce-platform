@@ -400,6 +400,7 @@ class ProductCacheIntegrationTest extends PostgresTestCase
             10,
             ['image/png' => 'png'],
             $this->cache,
+            $this->outbox,
         );
     }
 
