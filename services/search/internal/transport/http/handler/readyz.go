@@ -10,12 +10,10 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/meilisearch/meilisearch-go"
-	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/errgroup"
 )
 
 type ReadyzHandler struct {
-	rdb    *redis.Client
 	rabbit *rabbitmq.RabbitClient
 	meili  meilisearch.ServiceManager
 }
@@ -36,7 +34,7 @@ func (r *ReadyzHandler) Check(c echo.Context) error {
 	g, gCtx := errgroup.WithContext(timeoutCtx)
 
 	g.Go(func() error {
-		return r.checkRedis(gCtx)
+		return r.checkRabbit()
 	})
 
 	g.Go(func() error {
@@ -55,17 +53,20 @@ func (r *ReadyzHandler) Check(c echo.Context) error {
 	})
 }
 
-func (r *ReadyzHandler) checkRedis(ctx context.Context) error {
-	if r.rdb == nil {
-		return errors.New("redis connection is nil")
+func (r *ReadyzHandler) checkRabbit() error {
+	if r.rabbit == nil || r.rabbit.Conn == nil {
+		return errors.New("rabbitmq connection is nil")
 	}
-	if err := r.rdb.Ping(ctx).Err(); err != nil {
-		return fmt.Errorf("redis ping failed: %w", err)
+	if r.rabbit.Conn.IsClosed() {
+		return errors.New("rabbitmq connection is closed")
 	}
 	return nil
 }
 
 func (r *ReadyzHandler) checkMeili(ctx context.Context) error {
+	if r.meili == nil {
+		return errors.New("meilisearch client is nil")
+	}
 	if _, err := r.meili.Health(ctx); err != nil {
 		return fmt.Errorf("error connecting to meilisearch: %w", err)
 	}

@@ -1,22 +1,6 @@
 name: shop-search-prod
 
 services:
-  search-redis:
-    image: redis:7-alpine
-    container_name: search-redis-prod
-    restart: always
-    env_file:
-      - .env
-    volumes:
-      - search_redis_data:/data
-    networks:
-      - search_internal
-    healthcheck:
-      test: [ "CMD", "redis-cli", "ping" ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   search-meili:
     image: getmeili/meilisearch:v1.15
     container_name: search-meili-prod
@@ -52,8 +36,6 @@ services:
       APP_PORT: ${APP_PORT:-8080}
       SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-10s}
 
-      REDIS_URL: redis://search-redis:6379/${REDIS_DB:-0}
-
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
 
       MEILI_URL: ${MEILI_URL:-http://search-meili:7700}
@@ -62,8 +44,6 @@ services:
       JWT_PUBLIC_KEY_BASE64: ${JWT_PUBLIC_KEY_BASE64}
 
     depends_on:
-      search-redis:
-        condition: service_healthy
       search-meili:
         condition: service_healthy
       rabbitmq:
@@ -122,7 +102,6 @@ services:
       start_period: 5s
 
 volumes:
-  search_redis_data:
   search_meili_data:
 
 networks:

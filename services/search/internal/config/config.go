@@ -1,14 +1,13 @@
 package config
 
 import (
+	"errors"
+	"os"
 	"time"
 
 	"github.com/ilyakaznacheev/cleanenv"
+	"github.com/joho/godotenv"
 )
-
-type RedisConfig struct {
-	RedisURL string `env:"REDIS_URL" env-required:"true"`
-}
 
 type RabbitConfig struct {
 	RabbitURL string `env:"RABBITMQ_URL" env-default:"amqp://guest:guest@auth-rabbitmq:5672/"`
@@ -28,18 +27,27 @@ type MeilisearchConfig struct {
 type Config struct {
 	Meili  MeilisearchConfig
 	Rabbit RabbitConfig
-	Redis  RedisConfig
 	App    AppConfig
 }
 
 func MustLoad() *Config {
-	var cfg Config
-
-	if err := cleanenv.ReadConfig(".env", &cfg); err != nil {
-		if envErr := cleanenv.ReadEnv(&cfg); envErr != nil {
-			panic(envErr)
-		}
+	cfg, err := load(".env")
+	if err != nil {
+		panic(err)
 	}
 
-	return &cfg
+	return cfg
+}
+
+func load(path string) (*Config, error) {
+	if err := godotenv.Load(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+
+	var cfg Config
+	if err := cleanenv.ReadEnv(&cfg); err != nil {
+		return nil, err
+	}
+
+	return &cfg, nil
 }

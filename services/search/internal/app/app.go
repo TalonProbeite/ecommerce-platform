@@ -23,7 +23,6 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/meilisearch/meilisearch-go"
-	"github.com/redis/go-redis/v9"
 
 	transporthttp "shop/search/internal/transport/http"
 )
@@ -33,7 +32,6 @@ type App struct {
 	log      *slog.Logger
 	echo     *echo.Echo
 	meili    meilisearch.ServiceManager
-	rdb      *redis.Client
 	rabbit   *rabbitmq.RabbitClient
 	consumer *rabbitmq.Consumer
 	router   *rabbitmq.EventRouter
@@ -234,12 +232,6 @@ func (a *App) closeResources() {
 	if a.rabbit != nil {
 		if err := a.rabbit.Close(); err != nil {
 			a.log.Error("failed to close rabbitmq connection", slog.Any("err", err))
-		}
-	}
-
-	if a.rdb != nil {
-		if err := a.rdb.Close(); err != nil {
-			a.log.Error("failed to close redis connection", slog.Any("err", err))
 		}
 	}
 
