@@ -13,13 +13,13 @@ import (
 	"shop/search/internal/infra/meili"
 	"shop/search/internal/infra/repository"
 	"shop/search/internal/transport/http/handler"
-	catalogtransport "shop/search/internal/transport/rabbitmq"
 	"shop/shared/events"
 	"shop/shared/logger"
 	"shop/shared/rabbitmq"
-	"shop/shared/redisx"
 	"syscall"
 	"time"
+
+	catalogtransport "shop/search/internal/transport/rabbitmq"
 
 	"github.com/labstack/echo/v4"
 	"github.com/meilisearch/meilisearch-go"
@@ -56,11 +56,6 @@ var searchCatalogRoutingKeys = []string{
 func New(cfg *config.Config) (*App, error) {
 	log := logger.Init(cfg.App.Env)
 
-	rdb, err := redisx.NewRedisClient(cfg.Redis.RedisURL)
-	if err != nil {
-		return nil, fmt.Errorf("failed to connect to redis: %w", err)
-	}
-
 	rabbit, eventPublisher, catalogConsumer, err := initRabbitMQ(cfg.Rabbit.RabbitURL, log)
 	if err != nil {
 		return nil, fmt.Errorf("error initializing rabbit: %w", err)
@@ -88,7 +83,7 @@ func New(cfg *config.Config) (*App, error) {
 
 	h := transporthttp.Handlers{
 		HealthHandler: handler.NewHealthHandler(),
-		ReadyzHandler: handler.NewReadyzHandler(rdb, rabbit, meiliSearch),
+		ReadyzHandler: handler.NewReadyzHandler(rabbit, meiliSearch),
 		SearchHandler: handler.NewSearchService(searchService, log),
 	}
 
@@ -98,7 +93,6 @@ func New(cfg *config.Config) (*App, error) {
 		cfg:      cfg,
 		log:      log,
 		meili:    meiliSearch,
-		rdb:      rdb,
 		rabbit:   rabbit,
 		consumer: catalogConsumer,
 		router:   router,
