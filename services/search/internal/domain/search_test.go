@@ -7,6 +7,9 @@ import (
 
 func TestSearchFilterToMapIncludesOnlyExplicitValues(t *testing.T) {
 	available := false
+	priceMin := 100
+	priceMax := 500
+	depositMax := 1000
 
 	filter := &SearchFilter{
 		Available:     &available,
@@ -15,9 +18,9 @@ func TestSearchFilterToMapIncludesOnlyExplicitValues(t *testing.T) {
 		StoreID:       "store-id",
 		Sort:          "price_per_hour",
 		SortDirection: "desc",
-		PriceMin:      100,
-		PriceMax:      500,
-		DepositMax:    1000,
+		PriceMin:      &priceMin,
+		PriceMax:      &priceMax,
+		DepositMax:    &depositMax,
 		PerPage:       20,
 		Page:          2,
 	}
@@ -41,6 +44,19 @@ func TestSearchFilterToMapIncludesOnlyExplicitValues(t *testing.T) {
 	}
 	if _, exists := got["q"]; exists {
 		t.Fatal("ToMap() must not copy the query into filters")
+	}
+}
+
+func TestSearchFilterToMapKeepsExplicitZeroValues(t *testing.T) {
+	zero := 0
+
+	got := (&SearchFilter{Q: "drill", DepositMax: &zero, PriceMax: &zero}).ToMap()
+
+	if value, ok := got["deposit_max"]; !ok || value != 0 {
+		t.Fatalf("ToMap() deposit_max = %#v, want 0", got["deposit_max"])
+	}
+	if value, ok := got["price_max"]; !ok || value != 0 {
+		t.Fatalf("ToMap() price_max = %#v, want 0", got["price_max"])
 	}
 }
 

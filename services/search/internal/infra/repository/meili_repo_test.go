@@ -116,6 +116,9 @@ func TestMeiliRepoSearcherBuildsFiltersAndDecodesHits(t *testing.T) {
 
 	repo := NewMeiliRepo(client)
 	available := true
+	priceMin := 100
+	priceMax := 2000
+	depositMax := 6000
 
 	output, err := repo.Search(context.Background(), &domain.SearchFilter{
 		Q:             "drill",
@@ -124,9 +127,9 @@ func TestMeiliRepoSearcherBuildsFiltersAndDecodesHits(t *testing.T) {
 		Available:     &available,
 		Sort:          "price_per_hour",
 		SortDirection: "desc",
-		PriceMin:      100,
-		PriceMax:      2000,
-		DepositMax:    6000,
+		PriceMin:      &priceMin,
+		PriceMax:      &priceMax,
+		DepositMax:    &depositMax,
 		Page:          2,
 		PerPage:       5,
 	})
@@ -251,6 +254,51 @@ func TestMeiliRepoSearcherDefaultsSortDirectionToAscending(t *testing.T) {
 
 	if got, want := requestBody["sort"], []any{"price_per_hour:asc"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("request sort = %#v, want %#v", got, want)
+	}
+}
+
+func TestMeiliRepoSearcherIncludesZeroUpperBounds(t *testing.T) {
+	var requestBody map[string]any
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&requestBody); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"hits":[],"page":1,"hitsPerPage":20,"totalPages":0,"totalHits":0,"processingTimeMs":1,"query":""}`))
+	}))
+	t.Cleanup(server.Close)
+
+	client := meilisearch.New(server.URL)
+	t.Cleanup(client.Close)
+
+	repo := NewMeiliRepo(client)
+	zero := 0
+
+	_, err := repo.Search(context.Background(), &domain.SearchFilter{
+		Q:          "drill",
+		PriceMax:   &zero,
+		DepositMax: &zero,
+		Page:       1,
+		PerPage:    20,
+	})
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+
+	for _, want := range []string{"price_per_hour <= 0", "deposit_amount <= 0"} {
+		found := false
+		for _, filter := range requestBody["filter"].([]any) {
+			if filter == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("request filter = %#v, want to contain %q", requestBody["filter"], want)
+		}
 	}
 }
 

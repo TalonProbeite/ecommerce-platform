@@ -96,14 +96,14 @@ func (r *MeiliRepo) Search(ctx context.Context, filter *domain.SearchFilter) (*d
 		"is_active = true",
 	}
 
-	if filter.PriceMin != 0 {
-		filterSlice = append(filterSlice, fmt.Sprintf("price_per_hour >= %d", filter.PriceMin))
+	if filter.PriceMin != nil {
+		filterSlice = append(filterSlice, fmt.Sprintf("price_per_hour >= %d", *filter.PriceMin))
 	}
-	if filter.PriceMax != 0 {
-		filterSlice = append(filterSlice, fmt.Sprintf("price_per_hour <= %d", filter.PriceMax))
+	if filter.PriceMax != nil {
+		filterSlice = append(filterSlice, fmt.Sprintf("price_per_hour <= %d", *filter.PriceMax))
 	}
-	if filter.DepositMax != 0 {
-		filterSlice = append(filterSlice, fmt.Sprintf("deposit_amount <= %d", filter.DepositMax))
+	if filter.DepositMax != nil {
+		filterSlice = append(filterSlice, fmt.Sprintf("deposit_amount <= %d", *filter.DepositMax))
 	}
 	if filter.CategoryID != "" {
 		filterSlice = append(filterSlice, fmt.Sprintf(`category_id = "%s"`, filter.CategoryID)) //nolint:gocritic

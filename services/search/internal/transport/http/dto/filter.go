@@ -42,11 +42,23 @@ func (r *SearchRequest) ToFilter() (domain.SearchFilter, error) {
 		return n
 	}
 
+	atoiPtr := func(name, s string) *int {
+		if s == "" {
+			return nil
+		}
+		n, err := strconv.Atoi(s)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: must be a number", name))
+			return nil
+		}
+		return &n
+	}
+
 	f := domain.SearchFilter{
 		Q:             strings.TrimSpace(r.Q),
-		PriceMin:      atoi("price_min", r.PriceMin, 0),
-		PriceMax:      atoi("price_max", r.PriceMax, 0),
-		DepositMax:    atoi("deposit_max", r.DepositMax, 0),
+		PriceMin:      atoiPtr("price_min", r.PriceMin),
+		PriceMax:      atoiPtr("price_max", r.PriceMax),
+		DepositMax:    atoiPtr("deposit_max", r.DepositMax),
 		CategoryID:    strings.ToLower(strings.TrimSpace(r.CategoryID)),
 		StoreID:       strings.ToLower(strings.TrimSpace(r.StoreID)),
 		Sort:          strings.ToLower(strings.TrimSpace(r.Sort)),
@@ -67,7 +79,7 @@ func (r *SearchRequest) ToFilter() (domain.SearchFilter, error) {
 		f.SortDirection = "asc"
 	}
 
-	if f.PriceMax > 0 && f.PriceMin > f.PriceMax {
+	if f.PriceMax != nil && f.PriceMin != nil && *f.PriceMin > *f.PriceMax {
 		errs = append(errs, errors.New("price_min must be <= price_max"))
 	}
 
