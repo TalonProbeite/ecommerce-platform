@@ -1,8 +1,7 @@
-# Auth and notification DEMO seeds
+# DEMO seeds
 
 Seeds are explicit commands, separate from migrations and application startup.
-They require running databases; auth migrations must already be applied.
-The existing admin migration and Catalog seeder are unchanged.
+They require a running stack with migrations already applied.
 
 ## Global stack
 
@@ -11,17 +10,26 @@ Run from the repository root after starting the global stack:
 ```sh
 make seed-auth
 make seed-notification
-make seed              # auth + notification + existing Catalog seed
+make seed-catalog
+make seed-order
+make seed-search
+make seed              # auth + notification + catalog + order + search
 ```
 
-Auth and notification use the root `docker-compose.yaml`. Catalog keeps its
-existing `make -C services/catalog seed` behavior and configured Laravel database.
+All five targets use the root `docker-compose.yaml`, so they seed the running
+global stack and the database configured in each service's `.env`. The order
+seeder writes the DEMO product snapshots required for checkout, so orders can be
+created for seeded catalog products without waiting for RabbitMQ events. The
+search seeder upserts the same DEMO products into Meilisearch.
 
 ## Isolated local stacks
 
 ```sh
 make -C services/auth seed
 make -C services/notification seed
+make -C services/catalog seed
+make -C services/order seed
+make -C services/search seed
 ```
 
 These commands use each service's `docker-compose.local.yaml`. To target another
@@ -29,6 +37,19 @@ Compose stack, pass `COMPOSE_FILE=/absolute/path/to/compose.yaml`.
 No host PostgreSQL/MongoDB client or Go compiler is required.
 MongoDB database name comes from `MONGO_DB` inside the database container
 (default `shop_notifications`), matching the service Compose configuration.
+
+## Search index
+
+`make seed-search` builds the seeder from the search service Docker image and
+upserts 216 DEMO products into the `products` Meilisearch index. Product,
+category, and store identifiers are UUIDv5 values generated from the same
+deterministic namespace and keys as the catalog seeder, so search results point
+at the same catalog entities. Each document also carries the `main_image_url`
+of the deterministic DEMO main image written by the catalog seeder; override
+the public media base with `CATALOG_MEDIA_PUBLIC_URL` when the catalog uses a
+different CDN URL. The seeder applies the search index settings and uses
+document upserts, so repeated runs are idempotent. It refuses to run when
+`APP_ENV=production`.
 
 ## Accounts
 

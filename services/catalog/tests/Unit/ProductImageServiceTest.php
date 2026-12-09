@@ -14,6 +14,8 @@ use App\Exceptions\TooManyProductImagesException;
 use App\Exceptions\UnsupportedImageTypeException;
 use App\Infrastructure\Cache\ProductCache;
 use App\Infrastructure\Storage\S3BucketGuard;
+use App\Messaging\Events\ProductImageAdded;
+use App\Messaging\Events\ProductImageUpdated;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Services\ProductImageService;
@@ -31,6 +33,7 @@ use Illuminate\Support\Facades\Storage;
 use Mockery;
 use Ramsey\Uuid\Uuid;
 use ReflectionProperty;
+use Tests\Support\Fakes\FakeOutboxWriter;
 use Tests\TestCase;
 
 class ProductImageServiceTest extends TestCase
@@ -470,10 +473,83 @@ class ProductImageServiceTest extends TestCase
         Storage::disk(self::DISK)->assertMissing('object-1');
     }
 
+    public function test_upload_enqueues_product_image_added_event(): void
+    {
+        $file = $this->pngFile();
+        $imageRepository = Mockery::mock(ProductImageRepositoryInterface::class);
+        $productRepository = Mockery::mock(ProductRepositoryInterface::class);
+        $outbox = new FakeOutboxWriter();
+
+        $productRepository->shouldReceive('lockById')->once()->andReturn(new Product());
+        $imageRepository->shouldReceive('listForProduct')->once()->andReturn(new Collection());
+        $imageRepository->shouldReceive('create')
+            ->once()
+            ->andReturnUsing(fn (array $data): ProductImage => new ProductImage($data));
+
+        $this->service($imageRepository, $productRepository, outbox: $outbox)
+            ->upload('store-123', 'product-123', new \SplFileInfo($file));
+
+        $events = $outbox->eventsOf(ProductImageAdded::class);
+        self::assertCount(1, $events);
+        self::assertSame('product-123', $events[0]->productId);
+        self::assertSame('store-123', $events[0]->storeId);
+        self::assertTrue($events[0]->isMain);
+        self::assertSame($events[0]->url, $events[0]->mainImageUrl);
+    }
+
+    public function test_set_main_enqueues_product_image_updated_event(): void
+    {
+        $image = $this->image('image-1', 'object-1');
+        $updated = $this->image('image-1', 'object-1', true);
+        $imageRepository = Mockery::mock(ProductImageRepositoryInterface::class);
+        $productRepository = Mockery::mock(ProductRepositoryInterface::class);
+        $outbox = new FakeOutboxWriter();
+
+        $productRepository->shouldReceive('lockById')->once()->andReturn(new Product());
+        $imageRepository->shouldReceive('findByIdForProduct')->once()->andReturn($image);
+        $imageRepository->shouldReceive('clearMainForProduct')->once();
+        $imageRepository->shouldReceive('update')->once()->andReturn($updated);
+
+        $this->service($imageRepository, $productRepository, outbox: $outbox)
+            ->setMain('store-123', 'product-123', 'image-1');
+
+        $events = $outbox->eventsOf(ProductImageUpdated::class);
+        self::assertCount(1, $events);
+        self::assertSame('image-1', $events[0]->imageId);
+        self::assertTrue($events[0]->isMain);
+        self::assertSame($events[0]->url, $events[0]->mainImageUrl);
+    }
+
+    public function test_delete_main_image_enqueues_updated_event_without_replacement(): void
+    {
+        $image = $this->image('image-1', 'object-main', true);
+        $imageRepository = Mockery::mock(ProductImageRepositoryInterface::class);
+        $productRepository = Mockery::mock(ProductRepositoryInterface::class);
+        $outbox = new FakeOutboxWriter();
+
+        Storage::disk(self::DISK)->put('object-main', 'binary');
+
+        $productRepository->shouldReceive('lockById')->once()->andReturn(new Product());
+        $imageRepository->shouldReceive('findByIdForProduct')->once()->andReturn($image);
+        $imageRepository->shouldReceive('delete')->once()->with($image);
+        $imageRepository->shouldReceive('firstForProduct')->once()->andReturnNull();
+
+        $this->service($imageRepository, $productRepository, outbox: $outbox)
+            ->delete('store-123', 'product-123', 'image-1');
+
+        $events = $outbox->eventsOf(ProductImageUpdated::class);
+        self::assertCount(1, $events);
+        self::assertSame('image-1', $events[0]->imageId);
+        self::assertFalse($events[0]->isMain);
+        self::assertNull($events[0]->url);
+        self::assertNull($events[0]->mainImageUrl);
+    }
+
     private function service(
         ProductImageRepositoryInterface $imageRepository,
         ProductRepositoryInterface $productRepository,
         ?S3BucketGuard $guard = null,
+        ?FakeOutboxWriter $outbox = null,
     ): ProductImageService {
         return new ProductImageService(
             $imageRepository,
@@ -483,6 +559,7 @@ class ProductImageServiceTest extends TestCase
             2,
             ['image/png' => 'png'],
             $this->productCache,
+            $outbox ?? new FakeOutboxWriter(),
         );
     }
 

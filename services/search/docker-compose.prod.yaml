@@ -1,0 +1,111 @@
+name: shop-search-prod
+
+services:
+  search-meili:
+    image: getmeili/meilisearch:v1.15
+    container_name: search-meili-prod
+    restart: always
+    env_file:
+      - .env
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_API_KEY:?MEILI_API_KEY must be set in services/search/.env}
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - search_meili_data:/meili_data
+    networks:
+      - search_internal
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:7700/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  search-app:
+    image: shop-search-app:latest
+    build:
+      context: ..
+      dockerfile: search/Dockerfile
+    container_name: search-app-prod
+    restart: always
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_PORT: ${APP_PORT:-8080}
+      SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-10s}
+
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
+
+      MEILI_URL: ${MEILI_URL:-http://search-meili:7700}
+      MEILI_API_KEY: ${MEILI_API_KEY:?MEILI_API_KEY must be set in services/search/.env}
+
+      JWT_PUBLIC_KEY_BASE64: ${JWT_PUBLIC_KEY_BASE64}
+
+    depends_on:
+      search-meili:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+    networks:
+      - shop_global
+      - search_internal
+
+    healthcheck:
+      test: [ "CMD", "wget", "--spider", "-q", "http://localhost:8080/api/v1/healthz" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  search-seed:
+    profiles: [ "seed" ]
+    image: shop-search-app:latest
+    build:
+      context: ..
+      dockerfile: search/Dockerfile
+    container_name: search-seed-prod
+    restart: "no"
+    env_file: .env
+    environment:
+      APP_ENV: local
+      MEILI_URL: ${MEILI_URL:-http://search-meili:7700}
+      MEILI_API_KEY: ${MEILI_API_KEY:?MEILI_API_KEY must be set in services/search/.env}
+      CATALOG_MEDIA_PUBLIC_URL: ${CATALOG_MEDIA_PUBLIC_URL:-https://localhost/catalog/media/catalog}
+    depends_on:
+      search-meili:
+        condition: service_healthy
+    networks:
+      - search_internal
+    command: [ "/app/search-seeder" ]
+
+  search-nginx:
+    image: nginx:alpine
+    container_name: search-nginx-prod
+    restart: always
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      search-app:
+        condition: service_healthy
+    networks:
+      - shop_global
+      - search_internal
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-verbose --no-check-certificate --tries=1 --spider https://localhost:443/api/v1/healthz || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  search_meili_data:
+
+networks:
+  search_internal:
+    driver: bridge
+  shop_global:
+    name: shop_global

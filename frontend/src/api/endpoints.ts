@@ -4,9 +4,11 @@ interface EndpointEnvironment {
   NEXT_PUBLIC_API_MODE?: string
   NEXT_PUBLIC_CATALOG_BASE_URL?: string
   NEXT_PUBLIC_ORDER_BASE_URL?: string
+  NEXT_PUBLIC_SEARCH_BASE_URL?: string
   NEXT_PUBLIC_ENABLE_REAL_CHECKOUT?: string
   VITE_API_MODE?: string
   VITE_API_URL?: string
+  VITE_USE_MOCKS?: string
   VITE_ENABLE_REAL_CHECKOUT?: string
 }
 
@@ -15,6 +17,7 @@ const DEFAULT_GLOBAL_ORIGIN = 'https://localhost'
 
 // The local catalog service exposes its nginx directly on this port.
 const LOCAL_CATALOG_BASE = 'https://localhost:8444'
+const LOCAL_SEARCH_BASE = 'https://localhost:8446'
 
 const API_PREFIX = '/api/v1'
 
@@ -52,42 +55,46 @@ export interface ApiEndpoints {
   mode: ApiMode
   catalogBase: string
   orderBase?: string
+  searchBase: string
   catalogApi: string
   orderApi?: string
+  searchApi: string
   orderApiEnabled: boolean
 }
 
-function resolveGlobalCatalogBase(env: EndpointEnvironment): string {
+function resolveGlobalBase(env: EndpointEnvironment, prefix: string): string {
   const apiOrigin = normalizeBaseUrl(env.VITE_API_URL)
 
-  if (apiOrigin) return `${apiOrigin}/catalog`
+  if (apiOrigin) return `${apiOrigin}${prefix}`
 
   if (env.VITE_API_MODE?.trim() === 'real') {
-    throw new Error('REAL API mode requires VITE_API_URL so the catalog gateway origin can be resolved.')
+    throw new Error(`REAL API mode requires VITE_API_URL so the ${prefix} gateway origin can be resolved.`)
   }
 
-  return `${DEFAULT_GLOBAL_ORIGIN}/catalog`
+  return `${DEFAULT_GLOBAL_ORIGIN}${prefix}`
 }
 
 export function resolveApiEndpoints(env: EndpointEnvironment): ApiEndpoints {
   const mode = resolveApiMode(env)
   const catalogOverride = normalizeBaseUrl(env.NEXT_PUBLIC_CATALOG_BASE_URL)
   const orderOverride = normalizeBaseUrl(env.NEXT_PUBLIC_ORDER_BASE_URL)
+  const searchOverride = normalizeBaseUrl(env.NEXT_PUBLIC_SEARCH_BASE_URL)
 
-  const catalogBase = catalogOverride ?? (mode === 'global' ? resolveGlobalCatalogBase(env) : LOCAL_CATALOG_BASE)
-  // No order gateway exists in the compose stack yet. Orders stay on mocks
-  // until NEXT_PUBLIC_ORDER_BASE_URL explicitly enables the real transport.
-  const orderBase = orderOverride
+  const catalogBase = catalogOverride ?? (mode === 'global' ? resolveGlobalBase(env, '/catalog') : LOCAL_CATALOG_BASE)
+  // The global gateway exposes the Order service under /order. A local order
+  // service has no stable default port, so it must be configured explicitly.
+  const orderBase = orderOverride ?? (mode === 'global' ? resolveGlobalBase(env, '/order') : undefined)
+  const searchBase = searchOverride ?? (mode === 'global' ? resolveGlobalBase(env, '/search') : LOCAL_SEARCH_BASE)
 
   return {
     mode,
     catalogBase,
     orderBase,
+    searchBase,
     catalogApi: `${catalogBase}${API_PREFIX}`,
     orderApi: orderBase ? `${orderBase}${API_PREFIX}` : undefined,
-    // Order Service does not exist yet: stay on the draft mock transport until
-    // an explicit override confirms a real address.
-    orderApiEnabled: orderOverride !== undefined,
+    searchApi: `${searchBase}${API_PREFIX}`,
+    orderApiEnabled: orderBase !== undefined,
   }
 }
 
@@ -98,14 +105,31 @@ export const CATALOG_BASE_URL = endpoints.catalogBase
 export const CATALOG_API = endpoints.catalogApi
 export const ORDER_BASE_URL = endpoints.orderBase
 export const ORDER_API = endpoints.orderApi
+export const SEARCH_BASE_URL = endpoints.searchBase
+export const SEARCH_API = endpoints.searchApi
 export const IS_ORDER_API_ENABLED = endpoints.orderApiEnabled
 
 // Live catalog data is used for REAL auth mode or whenever a new-style API
 // mode override is present. Plain `pnpm dev` keeps the existing mock fixtures.
-export const IS_CATALOG_LIVE =
-  import.meta.env.VITE_API_MODE === 'real' || Boolean(import.meta.env.NEXT_PUBLIC_API_MODE?.trim())
+const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true'
 
-// Real checkout is opt-in: the Order Service contract is still a draft.
+export const IS_CATALOG_LIVE =
+  !USE_MOCKS && (import.meta.env.VITE_API_MODE === 'real' || Boolean(import.meta.env.NEXT_PUBLIC_API_MODE?.trim()))
+
+// Real checkout follows the real API transport unless it is explicitly
+// disabled. Mock mode still uses the local fixtures.
+const RAW_API_MODE = import.meta.env.VITE_API_MODE?.trim()
+const MOCK_MODE =
+  USE_MOCKS ||
+  RAW_API_MODE === 'mock' ||
+  (RAW_API_MODE === undefined && !import.meta.env.VITE_API_URL)
+
+export const IS_ORDER_LIVE = !MOCK_MODE && IS_ORDER_API_ENABLED
+
 export const ENABLE_REAL_CHECKOUT =
-  import.meta.env.VITE_ENABLE_REAL_CHECKOUT === 'true' ||
-  import.meta.env.NEXT_PUBLIC_ENABLE_REAL_CHECKOUT === 'true'
+  IS_ORDER_LIVE &&
+  import.meta.env.VITE_ENABLE_REAL_CHECKOUT !== 'false' &&
+  import.meta.env.NEXT_PUBLIC_ENABLE_REAL_CHECKOUT !== 'false'
+
+export const STRIPE_PUBLISHABLE_KEY =
+  import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY?.trim() ?? ''
