@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace App\Recommendation\DTO;
 
-final class SearchQuery
+final readonly class SearchQuery
 {
+    public function __construct(
+        public string $storeId,
+        public string $text,
+        public int $limit,
+        public float $minSimilarity,
+    ) {
+    }
 }

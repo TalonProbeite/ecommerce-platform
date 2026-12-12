@@ -11,12 +11,17 @@ use DateTimeInterface;
 
 interface ProductIndex
 {
-    public function upsert(ProductSnapshot $p): void;
+    public function upsert(ProductSnapshot $product): void;
 
     public function delete(string $productId): void;
 
-    public function setStock(string $productId, bool $inStock, DateTimeInterface $at): void;
+    /**
+     * @return bool True when the product is indexed, false when it is unknown.
+     */
+    public function setStock(string $productId, bool $available, DateTimeInterface $at): bool;
 
     /** @return list<ProductMatch> */
-    public function search(SearchQuery $q): array;
+    public function search(SearchQuery $query): array;
+
+    public function reindex(): void;
 }

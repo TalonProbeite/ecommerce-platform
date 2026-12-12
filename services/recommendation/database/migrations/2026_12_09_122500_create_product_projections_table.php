@@ -29,7 +29,7 @@ return new class () extends Migration {
             $table->vector('embedding', dimensions: 768)->nullable();
             $table->vectorIndex('embedding');
 
-            $table->timestamp('source_updated_at');
+            $table->timestamp('source_updated_at', 6);
             $table->softDeletes();
             $table->timestamps();
 
