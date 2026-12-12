@@ -1,0 +1,150 @@
+name: recommendation-local
+
+services:
+  recommendation-db:
+    image: pgvector/pgvector:pg16
+    container_name: recommendation-db
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-recommendation_db}
+      POSTGRES_USER: ${DB_USERNAME:-admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+    volumes:
+      - recommendation_postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5435:5432"
+    networks:
+      - recommendation_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: recommendation-rabbitmq
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - recommendation_rabbitmq_data:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:5676:5672"
+      - "127.0.0.1:15676:15672"
+    networks:
+      - shop_global
+      - recommendation_internal
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  recommendation-app:
+    build:
+      context: ..
+      dockerfile: recommendation/Dockerfile
+    container_name: recommendation-app
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_NAME: ${APP_NAME:-RecommendationMicroservice}
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-true}
+      APP_KEY: ${APP_KEY:-base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=}
+
+      # PostgreSQL + pgvector
+      DB_CONNECTION: pgsql
+      DB_HOST: recommendation-db
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-recommendation_db}
+      DB_USERNAME: ${DB_USERNAME:-admin}
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+
+      # No Redis: cache and queue both use the database.
+      SESSION_DRIVER: array
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+
+      # RabbitMQ
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+
+      # AI (Gemini via laravel/ai)
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_URL: ${GEMINI_URL:-https://generativelanguage.googleapis.com/v1beta/}
+      AI_EMBEDDING_DIMENSIONS: ${AI_EMBEDDING_DIMENSIONS:-768}
+
+      # Recommendation tuning
+      RECOMMENDATION_MIN_SIMILARITY: ${RECOMMENDATION_MIN_SIMILARITY:-0.4}
+      RECOMMENDATION_RESULT_LIMIT: ${RECOMMENDATION_RESULT_LIMIT:-5}
+      RECOMMENDATION_PRODUCT_URL_TEMPLATE: ${RECOMMENDATION_PRODUCT_URL_TEMPLATE:-https://localhost/equipment/{product_id}}
+
+      OCTANE_SERVER: roadrunner
+
+    depends_on:
+      recommendation-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+    ports:
+      - "8084:8080"
+
+    networks:
+      - shop_global
+      - recommendation_internal
+
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  recommendation-nginx:
+    image: nginx:alpine
+    container_name: recommendation-nginx
+    restart: unless-stopped
+    ports:
+      - "8447:443"
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      recommendation-app:
+        condition: service_healthy
+    networks:
+      - shop_global
+      - recommendation_internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-check-certificate -q --spider https://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  recommendation_postgres_data:
+  recommendation_rabbitmq_data:
+
+networks:
+  shop_global:
+    driver: bridge
+  recommendation_internal:
+    driver: bridge
