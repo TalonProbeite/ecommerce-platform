@@ -26,6 +26,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | LLM
+    |--------------------------------------------------------------------------
+    |
+    | The model and timeout are passed to every agent invocation. The provider
+    | itself comes from config/ai.php (Gemini by default).
+    |
+    */
+
+    'llm_model' => env('RECOMMENDATION_LLM_MODEL', 'gemini-3.1-flash-lite'),
+
+    'llm_timeout_seconds' => (int) env('RECOMMENDATION_LLM_TIMEOUT', 30),
+
+    /*
+    |--------------------------------------------------------------------------
     | Product link
     |--------------------------------------------------------------------------
     |

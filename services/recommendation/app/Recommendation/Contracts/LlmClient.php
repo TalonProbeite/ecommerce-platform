@@ -11,7 +11,7 @@ use App\Recommendation\DTO\QueryIntent;
 interface LlmClient
 {
     /** @param list<ChatMessage> $history */
-    public function analyze(array $history, string $message): QueryIntent;
+    public function analyze(array $history, string $message, string $storeId = ''): QueryIntent;
 
     /** @param list<ProductMatch> $products */
     public function explain(QueryIntent $intent, array $products): string;

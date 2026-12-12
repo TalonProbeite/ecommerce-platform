@@ -14,7 +14,7 @@ final class StubLlmClient implements LlmClient
     /**
      * @param  list<ChatMessage>  $history
      */
-    public function analyze(array $history, string $message): QueryIntent
+    public function analyze(array $history, string $message, string $storeId = ''): QueryIntent
     {
         return new QueryIntent(
             isRelevant: false,

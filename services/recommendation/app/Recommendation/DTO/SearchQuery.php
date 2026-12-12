@@ -11,6 +11,8 @@ final readonly class SearchQuery
         public string $text,
         public int $limit,
         public float $minSimilarity,
+        public ?int $priceMin = null,
+        public ?int $priceMax = null,
     ) {
     }
 }
