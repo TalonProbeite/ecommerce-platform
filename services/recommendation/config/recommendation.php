@@ -24,6 +24,8 @@ return [
 
     'result_limit' => (int) env('RECOMMENDATION_RESULT_LIMIT', 5),
 
+    'chat_rate_limit' => (int) env('RECOMMENDATION_CHAT_RATE_LIMIT', 20),
+
     /*
     |--------------------------------------------------------------------------
     | LLM

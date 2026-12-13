@@ -89,7 +89,7 @@ final class ConversationService
         $this->findOwned($userId, $id)->delete();
     }
 
-    private function findOwned(string $userId, string $id): Conversation
+    public function findOwned(string $userId, string $id): Conversation
     {
         $this->assertUuid($id);
 

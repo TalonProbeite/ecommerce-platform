@@ -100,7 +100,7 @@ final class PgvectorProductIndex implements ProductIndex
         $embedding = $this->embed([$query->text])->embeddings[0];
 
         $builder = ProductProjection::query()
-            ->select(['product_id', 'name', 'price_per_hour', 'deposit_amount'])
+            ->select(['product_id', 'store_id', 'name', 'description', 'price_per_hour', 'deposit_amount', 'available'])
             ->where('store_id', $query->storeId)
             ->where('is_active', true)
             ->where('available', true);
@@ -117,6 +117,11 @@ final class PgvectorProductIndex implements ProductIndex
                 pricePerHour: (int) $projection->getAttribute('price_per_hour'),
                 depositAmount: (int) $projection->getAttribute('deposit_amount'),
                 similarity: 1.0 - (float) $projection->getAttribute('vector_distance'),
+                storeId: (string) $projection->getAttribute('store_id'),
+                description: $projection->getAttribute('description') !== null
+                    ? (string) $projection->getAttribute('description')
+                    : null,
+                available: (bool) $projection->getAttribute('available'),
             ))
             ->all());
     }

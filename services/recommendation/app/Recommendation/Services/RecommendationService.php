@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Recommendation\Services;
+
+use App\Models\Conversation;
+use App\Recommendation\Contracts\LlmClient;
+use App\Recommendation\Contracts\ProductIndex;
+use App\Recommendation\DTO\ChatResult;
+use App\Recommendation\DTO\ProductMatch;
+use App\Recommendation\DTO\QueryIntent;
+use App\Recommendation\DTO\SearchQuery;
+use App\Recommendation\Exceptions\ConversationStoreMismatchException;
+use Throwable;
+
+final class RecommendationService
+{
+    public const EMPTY_RESULT_ANSWER = 'Точного совпадения не найдено, попробуйте уточнить запрос';
+
+    public function __construct(
+        private readonly ConversationService $conversations,
+        private readonly LlmClient $llm,
+        private readonly ProductIndex $index,
+    ) {
+    }
+
+    public function chat(
+        string $userId,
+        string $storeId,
+        string $message,
+        ?string $conversationId = null,
+        ?int $limit = null,
+    ): ChatResult {
+        $conversation = $this->resolveConversation($userId, $storeId, $conversationId);
+
+        $history = $this->conversations->recentHistory($conversation);
+        $intent = $this->llm->analyze($history, $message);
+
+        if (! $intent->isRelevant) {
+            $answer = $intent->refusal ?? '';
+
+            return $this->complete($conversation, $message, $answer, [], []);
+        }
+
+        $matches = $this->index->search(
+            $this->searchQuery($conversation, $intent, $message, $limit),
+        );
+
+        $filters = $this->extractedFilters($intent);
+
+        if ($matches === []) {
+            return $this->complete(
+                $conversation,
+                $message,
+                self::EMPTY_RESULT_ANSWER,
+                [],
+                $filters,
+            );
+        }
+
+        $answer = $this->explain($intent, $matches);
+        $products = $this->withProductLinks($matches);
+
+        return $this->complete($conversation, $message, $answer, $products, $filters);
+    }
+
+    private function resolveConversation(
+        string $userId,
+        string $storeId,
+        ?string $conversationId,
+    ): Conversation {
+        $conversation = $conversationId === null
+            ? $this->conversations->create($userId, $storeId)
+            : $this->conversations->findActive($userId, $conversationId);
+
+        if ($conversation->store_id !== $storeId) {
+            throw new ConversationStoreMismatchException(
+                conversationId: $conversation->id,
+                requestedStoreId: $storeId,
+                conversationStoreId: $conversation->store_id,
+            );
+        }
+
+        return $conversation;
+    }
+
+    private function searchQuery(
+        Conversation $conversation,
+        QueryIntent $intent,
+        string $message,
+        ?int $limit,
+    ): SearchQuery {
+        $query = $intent->searchQuery;
+        $text = $query?->text;
+
+        if ($text === null || trim($text) === '') {
+            $text = trim($message);
+        }
+
+        return new SearchQuery(
+            storeId: $conversation->store_id,
+            text: $text,
+            limit: $limit ?? (int) config('recommendation.result_limit', 5),
+            minSimilarity: (float) config('recommendation.min_similarity', 0.4),
+            priceMin: $query?->priceMin,
+            priceMax: $query?->priceMax,
+        );
+    }
+
+    /**
+     * @return array{price_min?: int, price_max?: int}
+     */
+    private function extractedFilters(QueryIntent $intent): array
+    {
+        $filters = [];
+        $query = $intent->searchQuery;
+
+        if ($query?->priceMin !== null) {
+            $filters['price_min'] = $query->priceMin;
+        }
+
+        if ($query?->priceMax !== null) {
+            $filters['price_max'] = $query->priceMax;
+        }
+
+        return $filters;
+    }
+
+    /**
+     * @param  list<ProductMatch>  $matches
+     */
+    private function explain(QueryIntent $intent, array $matches): string
+    {
+        try {
+            return $this->llm->explain($intent, $matches);
+        } catch (Throwable) {
+            return sprintf('Нашли %d вариантов', count($matches));
+        }
+    }
+
+    /**
+     * @param  list<ProductMatch>  $matches
+     * @return list<ProductMatch>
+     */
+    private function withProductLinks(array $matches): array
+    {
+        $template = (string) config('recommendation.product_url_template', '');
+
+        return array_map(
+            static fn (ProductMatch $match): ProductMatch => $match->withLink(
+                str_replace('{product_id}', rawurlencode($match->productId), $template),
+            ),
+            $matches,
+        );
+    }
+
+    /**
+     * @param  list<ProductMatch>  $products
+     * @param  array<string, int>  $extractedFilters
+     */
+    private function complete(
+        Conversation $conversation,
+        string $message,
+        string $answer,
+        array $products,
+        array $extractedFilters,
+    ): ChatResult {
+        $productIds = array_map(
+            static fn (ProductMatch $product): string => $product->productId,
+            $products,
+        );
+
+        $this->conversations->append($conversation, 'user', $message);
+        $this->conversations->append($conversation, 'assistant', $answer, [
+            'product_ids' => $productIds,
+        ]);
+
+        return new ChatResult(
+            conversationId: $conversation->id,
+            answer: $answer,
+            products: $products,
+            extractedFilters: $extractedFilters,
+        );
+    }
+}
