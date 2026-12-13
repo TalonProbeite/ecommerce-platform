@@ -12,6 +12,7 @@ use App\Recommendation\DTO\ProductMatch;
 use App\Recommendation\DTO\QueryIntent;
 use App\Recommendation\DTO\SearchQuery;
 use App\Recommendation\Exceptions\ConversationStoreMismatchException;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 final class RecommendationService
@@ -22,6 +23,7 @@ final class RecommendationService
         private readonly ConversationService $conversations,
         private readonly LlmClient $llm,
         private readonly ProductIndex $index,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -134,7 +136,12 @@ final class RecommendationService
     {
         try {
             return $this->llm->explain($intent, $matches);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            $this->logger->warning('Recommendation explanation failed.', [
+                'exception_class' => $exception::class,
+                'products_count' => count($matches),
+            ]);
+
             return sprintf('Нашли %d вариантов', count($matches));
         }
     }
@@ -174,6 +181,14 @@ final class RecommendationService
         $this->conversations->append($conversation, 'user', $message);
         $this->conversations->append($conversation, 'assistant', $answer, [
             'product_ids' => $productIds,
+        ]);
+
+        $this->logger->info('Recommendation chat completed.', [
+            'conversation_id' => $conversation->id,
+            'store_id' => $conversation->store_id,
+            'message_length' => mb_strlen($message),
+            'products_count' => count($products),
+            'has_filters' => $extractedFilters !== [],
         ]);
 
         return new ChatResult(

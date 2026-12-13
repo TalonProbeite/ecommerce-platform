@@ -42,6 +42,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Gemini retries
+    |--------------------------------------------------------------------------
+    |
+    | Total attempts, including the initial call, are capped by AiCallRunner.
+    | Only transient transport, rate-limit and overload failures are retried.
+    |
+    */
+
+    'ai_max_attempts' => (int) env('RECOMMENDATION_AI_MAX_ATTEMPTS', 3),
+
+    'ai_retry_delay_ms' => (int) env('RECOMMENDATION_AI_RETRY_DELAY_MS', 200),
+
+    'embedding_timeout_seconds' => (int) env('RECOMMENDATION_EMBEDDING_TIMEOUT', 30),
+
+    /*
+    |--------------------------------------------------------------------------
     | Product link
     |--------------------------------------------------------------------------
     |

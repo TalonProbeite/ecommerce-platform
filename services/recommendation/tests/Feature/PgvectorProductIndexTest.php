@@ -12,6 +12,7 @@ use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Ai\Embeddings;
+use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Prompts\EmbeddingsPrompt;
 use Tests\TestCase;
 
@@ -218,6 +219,38 @@ class PgvectorProductIndexTest extends TestCase
         $this->assertFalse(
             ProductProjection::query()->findOrFail($productId)->available,
         );
+    }
+
+    public function test_embedding_calls_use_the_configured_timeout_and_retry_transient_failures(): void
+    {
+        config([
+            'recommendation.embedding_timeout_seconds' => 7,
+            'recommendation.ai_max_attempts' => 2,
+            'recommendation.ai_retry_delay_ms' => 0,
+        ]);
+
+        $attempts = 0;
+
+        Embeddings::fake(function (EmbeddingsPrompt $prompt) use (&$attempts): array {
+            $attempts++;
+            $this->assertSame(7, $prompt->timeout);
+
+            if ($attempts === 1) {
+                throw ProviderConnectionException::forProvider('gemini');
+            }
+
+            return array_map(
+                fn (): array => $this->vector(0),
+                $prompt->inputs,
+            );
+        });
+
+        $matches = $this->index->search(
+            new SearchQuery(storeId: (string) Str::uuid7(), text: 'Sofa', limit: 10, minSimilarity: 0.5),
+        );
+
+        $this->assertSame([], $matches);
+        $this->assertSame(2, $attempts);
     }
 
     public function test_reindex_recomputes_embeddings_in_batches(): void

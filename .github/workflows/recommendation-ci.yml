@@ -1,0 +1,96 @@
+name: Recommendation CI
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - "services/recommendation/**"
+      - ".github/workflows/recommendation-ci.yml"
+  pull_request:
+    paths:
+      - "services/recommendation/**"
+      - ".github/workflows/recommendation-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recommendation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Pint, Larastan and PHPUnit
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: services/recommendation
+
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5435"
+      DB_DATABASE: recommendation_test
+      DB_USERNAME: admin
+      DB_PASSWORD: secret
+      GEMINI_API_KEY: test-gemini-key
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: admin
+          POSTGRES_PASSWORD: secret
+        ports:
+          - "5435:5432"
+        options: >-
+          --health-cmd "pg_isready -U admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: mbstring, intl, bcmath, sockets, pdo_pgsql, zip, xml
+          coverage: none
+          tools: composer:v2
+          ini-values: memory_limit=-1
+
+      - name: Resolve Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-recommendation-${{ hashFiles('services/recommendation/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-recommendation-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare environment
+        run: |
+          cp -n .env.example .env
+          php artisan key:generate --force
+
+      - name: Run Pint
+        run: php vendor/bin/pint --test
+
+      - name: Run Larastan
+        run: php vendor/bin/phpstan analyse --no-progress --memory-limit=1G --error-format=github
+
+      - name: Run PHPUnit
+        run: php vendor/bin/phpunit

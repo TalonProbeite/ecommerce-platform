@@ -12,6 +12,7 @@ use App\Recommendation\DTO\ProductMatch;
 use App\Recommendation\DTO\QueryIntent;
 use App\Recommendation\DTO\SearchQuery;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
+use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Prompts\AgentPrompt;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
@@ -140,6 +141,134 @@ final class LaravelAiLlmClientTest extends TestCase
         $this->expectExceptionMessage('Gemini is unavailable.');
 
         $this->client()->analyze([], 'Ищу диван');
+    }
+
+    #[Test]
+    public function transient_provider_failures_are_retried_up_to_the_configured_limit(): void
+    {
+        config([
+            'recommendation.ai_max_attempts' => 3,
+            'recommendation.ai_retry_delay_ms' => 0,
+        ]);
+
+        $attempts = 0;
+
+        IntentAgent::fake(function () use (&$attempts): array {
+            $attempts++;
+
+            if ($attempts < 3) {
+                throw ProviderConnectionException::forProvider('gemini');
+            }
+
+            return [
+                'is_relevant' => true,
+                'refusal' => null,
+                'search_query' => 'диван',
+                'filters' => null,
+            ];
+        });
+
+        $intent = $this->client()->analyze([], 'Ищу диван');
+
+        self::assertTrue($intent->isRelevant);
+        self::assertSame(3, $attempts);
+        IntentAgent::assertPromptedTimes(3);
+    }
+
+    #[Test]
+    public function retries_are_bounded_and_the_last_error_is_rethrown(): void
+    {
+        config([
+            'recommendation.ai_max_attempts' => 2,
+            'recommendation.ai_retry_delay_ms' => 0,
+        ]);
+
+        $attempts = 0;
+
+        IntentAgent::fake(function () use (&$attempts): never {
+            $attempts++;
+
+            throw ProviderConnectionException::forProvider('gemini');
+        });
+
+        try {
+            $this->client()->analyze([], 'Ищу диван');
+            self::fail('Expected the provider exception to be rethrown.');
+        } catch (ProviderConnectionException) {
+            self::assertSame(2, $attempts);
+            IntentAgent::assertPromptedTimes(2);
+        }
+    }
+
+    #[Test]
+    public function non_transient_failures_are_not_retried(): void
+    {
+        config([
+            'recommendation.ai_max_attempts' => 3,
+            'recommendation.ai_retry_delay_ms' => 0,
+        ]);
+
+        $attempts = 0;
+
+        IntentAgent::fake(function () use (&$attempts): never {
+            $attempts++;
+
+            throw new RuntimeException('Invalid request.');
+        });
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Invalid request.');
+
+        try {
+            $this->client()->analyze([], 'Ищу диван');
+        } finally {
+            self::assertSame(1, $attempts);
+            IntentAgent::assertPromptedTimes(1);
+        }
+    }
+
+    #[Test]
+    public function conversation_history_does_not_leak_between_calls(): void
+    {
+        IntentAgent::fake([
+            [
+                'is_relevant' => true,
+                'refusal' => null,
+                'search_query' => 'диван',
+                'filters' => null,
+            ],
+            [
+                'is_relevant' => true,
+                'refusal' => null,
+                'search_query' => 'дрель',
+                'filters' => null,
+            ],
+        ]);
+
+        $client = $this->client();
+
+        $client->analyze([new ChatMessage('user', 'Ищу диван')], 'Второе сообщение');
+        $client->analyze([], 'Третий запрос');
+
+        IntentAgent::assertPrompted(function (AgentPrompt $prompt): bool {
+            if ($prompt->prompt !== 'Второе сообщение') {
+                return false;
+            }
+
+            self::assertCount(1, $prompt->messages);
+
+            return true;
+        });
+
+        IntentAgent::assertPrompted(function (AgentPrompt $prompt): bool {
+            if ($prompt->prompt !== 'Третий запрос') {
+                return false;
+            }
+
+            self::assertNull($prompt->messages);
+
+            return true;
+        });
     }
 
     #[Test]

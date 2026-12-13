@@ -16,6 +16,7 @@ use App\Recommendation\Services\RecommendationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Tests\Support\Recommendation\FakeLlmClient;
 use Tests\Support\Recommendation\FakeProductIndex;
@@ -278,6 +279,7 @@ final class RecommendationServiceTest extends TestCase
             $this->app->make(ConversationService::class),
             $llm,
             $index,
+            $this->app->make(LoggerInterface::class),
         );
     }
 

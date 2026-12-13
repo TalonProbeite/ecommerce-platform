@@ -21,4 +21,17 @@ class RecommendationBindingsTest extends TestCase
     {
         $this->assertInstanceOf(PgvectorProductIndex::class, $this->app->make(ProductIndex::class));
     }
+
+    public function test_request_scoped_services_are_not_singletons(): void
+    {
+        $this->assertNotSame(
+            $this->app->make(LlmClient::class),
+            $this->app->make(LlmClient::class),
+        );
+
+        $this->assertNotSame(
+            $this->app->make(ProductIndex::class),
+            $this->app->make(ProductIndex::class),
+        );
+    }
 }

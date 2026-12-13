@@ -18,19 +18,27 @@ final class LaravelAiLlmClient implements LlmClient
 {
     private const DEFAULT_REFUSAL = 'Извините, я помогаю только с подбором товаров для аренды из каталога. Опишите, какой товар вам нужен.';
 
+    public function __construct(
+        private readonly AiCallRunner $calls,
+    ) {
+    }
+
     /**
      * @param  list<ChatMessage>  $history
      */
     public function analyze(array $history, string $message, string $storeId = ''): QueryIntent
     {
-        $agent = IntentAgent::make();
+        $response = $this->calls->run(function () use ($history, $message) {
+            $agent = IntentAgent::make();
 
-        if ($history !== []) {
-            $agent = $agent->withMessages($this->toMessages($history));
-        }
+            if ($history !== []) {
+                $agent = $agent->withMessages($this->toMessages($history));
+            }
 
-        $response = $agent->prompt($message);
+            return $agent->prompt($message);
+        }, 'analyze');
 
+        /** @var \Laravel\Ai\Responses\StructuredAgentResponse $response */
         return $this->toQueryIntent($response->structured, $message, $storeId);
     }
 
@@ -39,7 +47,12 @@ final class LaravelAiLlmClient implements LlmClient
      */
     public function explain(QueryIntent $intent, array $products): string
     {
-        $response = ExplainAgent::make()->prompt($this->explainPrompt($intent, $products));
+        $response = $this->calls->run(
+            fn (): \Laravel\Ai\Responses\AgentResponse => ExplainAgent::make()->prompt(
+                $this->explainPrompt($intent, $products),
+            ),
+            'explain',
+        );
 
         return trim($response->text);
     }

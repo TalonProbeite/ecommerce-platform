@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Index;
 
+use App\Infrastructure\Ai\AiCallRunner;
 use App\Models\ProductProjection;
 use App\Recommendation\Contracts\ProductIndex;
 use App\Recommendation\DTO\ProductMatch;
@@ -15,6 +16,11 @@ use Laravel\Ai\Embeddings;
 
 final class PgvectorProductIndex implements ProductIndex
 {
+    public function __construct(
+        private readonly AiCallRunner $calls,
+    ) {
+    }
+
     public function upsert(ProductSnapshot $product): void
     {
         $searchText = $this->searchText($product);
@@ -180,9 +186,18 @@ final class PgvectorProductIndex implements ProductIndex
      */
     private function embed(array $inputs): \Laravel\Ai\Responses\EmbeddingsResponse
     {
-        return Embeddings::for($inputs)
-            ->dimensions($this->dimensions())
-            ->generate();
+        return $this->calls->run(
+            fn (): \Laravel\Ai\Responses\EmbeddingsResponse => Embeddings::for($inputs)
+                ->dimensions($this->dimensions())
+                ->timeout($this->timeout())
+                ->generate(),
+            'embed',
+        );
+    }
+
+    private function timeout(): int
+    {
+        return max(1, (int) config('recommendation.embedding_timeout_seconds', 30));
     }
 
     private function dimensions(): int
