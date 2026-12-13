@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -18,6 +20,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Conversation extends Model
 {
     use HasUuids;
+    use MassPrunable;
+
+    public const IDLE_TTL_MINUTES = 30;
+
+    public const ABSOLUTE_TTL_HOURS = 24;
+
+    public const HISTORY_LIMIT = 6;
+
+    public const CONTENT_MAX_LENGTH = 2000;
 
     public $incrementing = false;
 
@@ -49,5 +60,16 @@ class Conversation extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(ConversationMessage::class);
+    }
+
+    /**
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        return $this->newQuery()->where(function (Builder $query): void {
+            $query->where('expires_at', '<', now())
+                ->orWhere('last_activity_at', '<', now()->subMinutes(self::IDLE_TTL_MINUTES));
+        });
     }
 }
