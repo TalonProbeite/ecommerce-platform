@@ -11,16 +11,19 @@ Run from the repository root after starting the global stack:
 make seed-auth
 make seed-notification
 make seed-catalog
+make seed-recommendation
 make seed-order
 make seed-search
-make seed              # auth + notification + catalog + order + search
+make seed              # auth + notification + catalog + recommendation + order + search
 ```
 
-All five targets use the root `docker-compose.yaml`, so they seed the running
+All six targets use the root `docker-compose.yaml`, so they seed the running
 global stack and the database configured in each service's `.env`. The order
 seeder writes the DEMO product snapshots required for checkout, so orders can be
 created for seeded catalog products without waiting for RabbitMQ events. The
-search seeder upserts the same DEMO products into Meilisearch.
+search seeder upserts the same DEMO products into Meilisearch. The recommendation
+seeder writes the same DEMO products into pgvector together with precomputed
+Gemini embeddings, so AI recommendations work immediately after seeding.
 
 ## Isolated local stacks
 
@@ -28,6 +31,7 @@ search seeder upserts the same DEMO products into Meilisearch.
 make -C services/auth seed
 make -C services/notification seed
 make -C services/catalog seed
+make -C services/recommendation seed
 make -C services/order seed
 make -C services/search seed
 ```
@@ -50,6 +54,21 @@ the public media base with `CATALOG_MEDIA_PUBLIC_URL` when the catalog uses a
 different CDN URL. The seeder applies the search index settings and uses
 document upserts, so repeated runs are idempotent. It refuses to run when
 `APP_ENV=production`.
+
+## Recommendation projections
+
+`make seed-recommendation` writes 216 DEMO product projections into
+`product_projections` using the same deterministic product and store UUIDv5
+values as the catalog seeder. Names, descriptions, hourly prices, deposits, and
+availability match the catalog DEMO data, and `available` is set from the seeded
+stock quantity. Each projection is written with `embedding_hash`,
+`embedding_model`, `search_text`, and a precomputed 768-dimensional Gemini
+embedding from `database/seeders/data/demo_product_embeddings.json.gz`, so the
+recommendation chat can search the seeded products immediately without waiting
+for RabbitMQ catalog events or calling an external API during seeding. The
+seeder is idempotent, restores soft-deleted DEMO projections, and refuses to run
+when `APP_ENV=production`. If DEMO product text changes, regenerate the vector
+fixture with the configured Gemini embedding model.
 
 ## Accounts
 

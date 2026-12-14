@@ -10,6 +10,7 @@ export interface NavItem {
 export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   customer: [
     { to: ROUTES.catalog, label: 'Equipment' },
+    { to: ROUTES.aiFinder, label: 'AI finder' },
   ],
   analyst: [
     { to: ROUTES.notifications, label: 'Notifications' },
@@ -26,6 +27,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { to: ROUTES.manageCatalog, label: 'Store catalog' },
     { to: ROUTES.manageOrders, label: 'Store orders' },
     { to: ROUTES.catalog, label: 'Equipment' },
+    { to: ROUTES.aiFinder, label: 'AI finder' },
   ],
 }
 
@@ -34,10 +36,11 @@ export function roleHome(role?: Role): string {
 }
 
 export function loginDestination(role: Role | undefined, from?: string): string {
-  if (!role) return from === ROUTES.profile ? ROUTES.profile : ROUTES.home
+  if (!role) return from === ROUTES.profile || from === ROUTES.aiFinder ? from : ROUTES.home
   if (!from || !from.startsWith('/') || from.startsWith('//') || from.includes('\\')) return roleHome(role)
   const pathname = from.split(/[?#]/)[0]
   const allowed = pathname === ROUTES.profile
+    || pathname === ROUTES.aiFinder
     || pathname === CATALOG_PATH
     || /^\/equipment\/[^/]+$/.test(pathname)
     || (role === 'customer'

@@ -4,6 +4,7 @@ export const ROUTES = {
   home: '/',
   catalog: CATALOG_PATH,
   equipment: equipmentPath,
+  aiFinder: '/ai-finder',
   checkout: '/checkout',
   checkoutCart: '/checkout/cart',
   checkoutDelivery: '/checkout/delivery',

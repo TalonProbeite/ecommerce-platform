@@ -21,6 +21,7 @@ cp .env.example .env
 # Укажите GEMINI_API_KEY и при необходимости JWT_PUBLIC_KEY_B64.
 make up
 make migrate
+make seed
 ```
 
 Локальный стек публикует:
@@ -39,6 +40,7 @@ make migrate
 make ps
 make logs
 make artisan ARGS="recommendation:consume"
+make seed
 make down
 ```
 
@@ -50,6 +52,24 @@ make analyse   # Larastan / PHPStan level 8
 make format    # Pint
 make check     # lint + analyse + test
 ```
+
+## DEMO seeding
+
+```sh
+make seed
+```
+
+Команда заполняет `product_projections` 216 демонстрационными товарами из того же
+детерминированного каталога, что используют Catalog и Search. Каждый товар
+записывается вместе с `search_text`, `embedding_hash`, `embedding_model` и
+заранее рассчитанным 768-мерным Gemini embedding из
+`database/seeders/data/demo_product_embeddings.json.gz`, поэтому поиск
+рекомендаций работает сразу после seed без ожидания событий RabbitMQ и без
+обращения к внешнему API во время seed. Повторный запуск идемпотентен и
+восстанавливает мягко удалённые DEMO-проекции. В production
+(`APP_ENV=production`) seeder отказывается записывать DEMO-данные. Если текст
+DEMO-товаров изменится, файл векторов нужно перегенерировать той же моделью
+embeddings.
 
 ## Production
 

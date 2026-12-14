@@ -30,6 +30,7 @@ export const router = createBrowserRouter([
       {
         element: <ProtectedRoute />,
         children: [
+          { path: ROUTES.aiFinder, lazy: async () => ({ Component: (await import('@/pages/ai-finder-page')).AiFinderPage }) },
           { path: `${ROUTES.checkout}/*`, lazy: async () => ({ Component: (await import('@/pages/checkout-page')).CheckoutPage }) },
           { path: ROUTES.orders, lazy: async () => ({ Component: (await import('@/pages/orders-page')).OrdersPage }) },
           { path: `${ROUTES.orders}/:id`, lazy: async () => ({ Component: (await import('@/pages/order-detail-page')).OrderDetailPage }) },

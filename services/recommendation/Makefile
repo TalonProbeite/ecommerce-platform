@@ -9,7 +9,7 @@ COMPOSE := $(DOCKER) compose -f $(COMPOSE_FILE)
 APP := recommendation-app
 
 .PHONY: help lint format analyse check test \
-	up down restart build logs ps exec sh artisan migrate
+	up down restart build logs ps exec sh artisan migrate seed
 
 help:
 	@printf '%s\n' \
@@ -30,7 +30,8 @@ help:
 		'  exec CMD="..."    Execute command inside recommendation-app' \
 		'  sh                Open shell inside recommendation-app' \
 		'  artisan ARGS="..." Run Artisan inside recommendation-app' \
-		'  migrate           Apply database migrations'
+		'  migrate           Apply database migrations' \
+		'  seed              Seed DEMO product projections with prepared embeddings'
 
 # --------------------------------------------------
 # Local development tools
@@ -88,3 +89,7 @@ artisan:
 
 migrate:
 	$(COMPOSE) exec $(APP) php artisan migrate --no-interaction
+
+seed:
+	$(COMPOSE) exec $(APP) php artisan db:seed \
+		--class=DemoProductProjectionSeeder --no-interaction $(ARGS)
