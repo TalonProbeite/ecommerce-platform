@@ -14,16 +14,19 @@ make seed-catalog
 make seed-recommendation
 make seed-order
 make seed-search
-make seed              # auth + notification + catalog + recommendation + order + search
+make seed-analytics
+make seed              # auth + notification + catalog + recommendation + order + search + analytics
 ```
 
-All six targets use the root `docker-compose.yaml`, so they seed the running
+All seven targets use the root `docker-compose.yaml`, so they seed the running
 global stack and the database configured in each service's `.env`. The order
 seeder writes the DEMO product snapshots required for checkout, so orders can be
 created for seeded catalog products without waiting for RabbitMQ events. The
 search seeder upserts the same DEMO products into Meilisearch. The recommendation
 seeder writes the same DEMO products into pgvector together with precomputed
-Gemini embeddings, so AI recommendations work immediately after seeding.
+Gemini embeddings, so AI recommendations work immediately after seeding. The
+analytics seeder writes DEMO user, order, and search events into ClickHouse, so
+the analytics dashboard is populated immediately.
 
 ## Isolated local stacks
 
@@ -34,6 +37,7 @@ make -C services/catalog seed
 make -C services/recommendation seed
 make -C services/order seed
 make -C services/search seed
+make -C services/analytics seed
 ```
 
 These commands use each service's `docker-compose.local.yaml`. To target another
@@ -69,6 +73,19 @@ for RabbitMQ catalog events or calling an external API during seeding. The
 seeder is idempotent, restores soft-deleted DEMO projections, and refuses to run
 when `APP_ENV=production`. If DEMO product text changes, regenerate the vector
 fixture with the configured Gemini embedding model.
+
+## Analytics events
+
+`make seed-analytics` writes 28 user registrations, 36 orders (21 paid, 9
+cancelled, 6 created only) and 56 search events into ClickHouse. All events use
+deterministic UUIDv5 identifiers and timestamps relative to the seed run within
+the last seven days, so the default dashboard range is populated immediately.
+Store IDs are the same deterministic UUIDv5 values as the catalog DEMO stores,
+so store filters match seeded catalog data. The seeder uses `ReplacingMergeTree`
+event IDs, making repeated runs idempotent. It refuses to run when
+`APP_ENV=production`. Apply the ClickHouse schema first with
+`make -C services/analytics migrate`; in the global stack the
+`analytics-migrate` service already does this on startup.
 
 ## Accounts
 

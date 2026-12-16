@@ -1,4 +1,4 @@
-.PHONY: prod-up prod-down prod-stop seed seed-catalog seed-order seed-auth seed-notification seed-search seed-recommendation stripe-listen
+.PHONY: prod-up prod-down prod-stop seed seed-catalog seed-order seed-auth seed-notification seed-search seed-recommendation seed-analytics stripe-listen
 
 STRIPE_WEBHOOK_URL ?= https://localhost/order/webhooks/stripe
 STRIPE_EVENTS ?= payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled
@@ -27,7 +27,7 @@ prod-stop:
 	docker compose stop $(ARGS)
 
 # Explicit DEMO seeds. Every service targets the global Compose stack.
-seed: seed-auth seed-notification seed-catalog seed-recommendation seed-order seed-search
+seed: seed-auth seed-notification seed-catalog seed-recommendation seed-order seed-search seed-analytics
 
 seed-catalog:
 	$(MAKE) -C services/catalog seed COMPOSE_FILE="$(CURDIR)/docker-compose.yaml"
@@ -46,3 +46,6 @@ seed-search:
 
 seed-recommendation:
 	$(MAKE) -C services/recommendation seed COMPOSE_FILE="$(CURDIR)/docker-compose.yaml"
+
+seed-analytics:
+	$(MAKE) -C services/analytics seed COMPOSE_FILE="$(CURDIR)/docker-compose.yaml"

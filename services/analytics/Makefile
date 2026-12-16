@@ -7,7 +7,7 @@ COMPOSE_FILE := docker-compose.local.yaml
 COMPOSE := $(DOCKER) compose -f $(COMPOSE_FILE)
 APP := analytics-app
 
-.PHONY: help test lint format analyse check up down restart build logs ps exec artisan
+.PHONY: help test lint format analyse check up down restart build logs ps exec artisan migrate seed
 
 help:
 	@printf '%s\n' \
@@ -26,7 +26,9 @@ help:
 		'  logs              Follow container logs' \
 		'  ps                Show container status' \
 		'  exec CMD="..."    Execute command inside analytics-app' \
-		'  artisan ARGS="..." Run Artisan inside analytics-app'
+		'  artisan ARGS="..." Run Artisan inside analytics-app' \
+		'  migrate           Apply ClickHouse SQL migrations' \
+		'  seed              Seed DEMO analytics data into ClickHouse'
 
 test:
 	$(PHP) vendor/bin/phpunit --do-not-cache-result
@@ -66,3 +68,10 @@ exec:
 
 artisan:
 	$(COMPOSE) exec $(APP) php artisan $(ARGS)
+
+migrate:
+	$(COMPOSE) exec $(APP) php artisan analytics:clickhouse:migrate --no-interaction
+
+seed:
+	$(COMPOSE) exec $(APP) php artisan db:seed \
+		--class=AnalyticsDemoSeeder --no-interaction $(ARGS)

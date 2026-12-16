@@ -31,7 +31,8 @@ make artisan ARGS="analytics:clickhouse:migrate"
 ```sh
 make ps
 make logs
-make artisan ARGS="analytics:clickhouse:migrate"
+make migrate
+make seed
 make artisan ARGS="analytics:consume --max-messages=5"
 make down
 ```
@@ -45,6 +46,23 @@ make analyse   # Larastan / PHPStan
 make format    # Pint
 make check     # lint + analyse + test
 ```
+
+## DEMO-данные
+
+После применённой схемы ClickHouse можно заполнить дашборд демонстрационными событиями:
+
+```sh
+make seed
+```
+
+Из корня репозитория то же самое доступно через `make seed-analytics`, а общий
+`make seed` заполняет analytics вместе с остальными сервисами. Сидер
+`AnalyticsDemoSeeder` пишет 28 регистраций, 36 заказов (21 оплачен, 9 отменён,
+6 только создан) и 56 поисковых событий за последние семь дней относительно
+момента запуска. Идентификаторы детерминированные (UUIDv5), а ID магазинов
+совпадают с DEMO-магазинами catalog, поэтому фильтр по магазину работает с
+данными остальных сервисов. Повторный запуск идемпотентен за счёт
+`ReplacingMergeTree` по `event_id`. В production сидер отказывается работать.
 
 ## Production
 
