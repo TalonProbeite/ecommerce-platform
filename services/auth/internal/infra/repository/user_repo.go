@@ -147,7 +147,7 @@ func (r *UserRepo) SetVerified(
 func (r *UserRepo) GetByID(ctx context.Context, userID string) (*domain.User, error) {
 	var u domain.User
 
-	query := `SELECT id, email, password_hash, role, is_active, store_id FROM users WHERE id = $1`
+	query := `SELECT id, email, COALESCE(password_hash, '') AS password_hash, role, is_active, store_id FROM users WHERE id = $1`
 
 	err := r.pg.GetContext(ctx, &u, query, userID)
 	if err != nil {

@@ -14,6 +14,33 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
+func TestGetByIDWithNullPasswordHash(t *testing.T) {
+	dsn := os.Getenv("AUTH_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("set AUTH_TEST_DATABASE_URL to run PostgreSQL repository tests")
+	}
+	db, err := sqlx.Connect("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	db.SetMaxOpenConns(1)
+	db.MustExec(`CREATE TEMP TABLE users (
+		id text, email text, password_hash text, role text,
+		is_active boolean, is_email_verified boolean, store_id text
+	)`)
+	db.MustExec(`INSERT INTO users VALUES ('oauth-user', 'oauth@example.com', NULL, 'customer', true, true, NULL)`)
+
+	repo := repository.NewUserRepo(db)
+	user, err := repo.GetByID(context.Background(), "oauth-user")
+	if err != nil {
+		t.Fatalf("get OAuth user by id: %v", err)
+	}
+	if user.Email != "oauth@example.com" || user.Password != "" {
+		t.Fatalf("unexpected user: %+v", user)
+	}
+}
+
 // Temporary tables keep fixtures isolated from any existing application data.
 func TestGetByIDProfile(t *testing.T) {
 	dsn := os.Getenv("AUTH_TEST_DATABASE_URL")
