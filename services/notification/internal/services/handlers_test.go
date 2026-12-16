@@ -10,6 +10,7 @@ import (
 
 	"shop/notification/internal/infra/mailer"
 	"shop/shared/events"
+	"shop/shared/rabbitmq"
 )
 
 const testRecipient = "customer@example.com"
@@ -18,6 +19,7 @@ type handlerFixture struct {
 	renderer *fakeRenderer
 	sender   *fakeSender
 	saver    *fakeSaver
+	contacts *fakeContactStore
 	user     *UserEventHandler
 	order    *OrderEventHandler
 }
@@ -26,19 +28,21 @@ func newHandlerFixture() *handlerFixture {
 	renderer := &fakeRenderer{}
 	sender := &fakeSender{}
 	saver := &fakeSaver{}
+	contacts := &fakeContactStore{email: testRecipient}
 
 	return &handlerFixture{
 		renderer: renderer,
 		sender:   sender,
 		saver:    saver,
-		user:     NewUserEventHandler(renderer, sender, saver),
-		order:    NewOrderEventHandler(renderer, sender, saver),
+		contacts: contacts,
+		user:     NewUserEventHandler(renderer, sender, saver, contacts),
+		order:    NewOrderEventHandler(renderer, sender, saver, contacts),
 	}
 }
 
 type handlerCase struct {
 	name       string
-	handle     func(f *handlerFixture) HandlerFunc
+	handle     func(f *handlerFixture) rabbitmq.HandlerFunc
 	event      any
 	eventKey   string
 	subject    string
@@ -51,25 +55,25 @@ func handlerCases() []handlerCase {
 	return []handlerCase{
 		{
 			name:       "email verification requested",
-			handle:     func(f *handlerFixture) HandlerFunc { return f.user.HandleEmailVerificationRequested },
-			event:      events.EmailVerificationRequestedEvent{Email: testRecipient, Code: "123456"},
+			handle:     func(f *handlerFixture) rabbitmq.HandlerFunc { return f.user.HandleEmailVerificationRequested },
+			event:      events.EmailVerificationRequestedEvent{UserID: "user-1", Email: testRecipient, Code: "123456"},
 			eventKey:   events.EmailVerificationRequestedEventKey,
 			subject:    events.EmailVerificationSubject,
 			wantRender: "RenderVerification(123456,15)",
 
-			wantPayload: events.EmailVerificationRequestedEvent{Email: testRecipient},
+			wantPayload: events.EmailVerificationRequestedEvent{UserID: "user-1", Email: testRecipient},
 		},
 		{
 			name:       "welcome email requested",
-			handle:     func(f *handlerFixture) HandlerFunc { return f.user.HandleWelcomeEmailRequested },
-			event:      events.WelcomeEmailRequestedEvent{Email: testRecipient, Name: "John"},
+			handle:     func(f *handlerFixture) rabbitmq.HandlerFunc { return f.user.HandleWelcomeEmailRequested },
+			event:      events.WelcomeEmailRequestedEvent{UserID: "user-1", Email: testRecipient, Name: "John"},
 			eventKey:   events.WelcomeEmailRequestedEventKey,
 			subject:    events.WelcomeEmailSubject,
 			wantRender: "RenderWelcome(John)",
 		},
 		{
 			name:       "order confirmed",
-			handle:     func(f *handlerFixture) HandlerFunc { return f.order.HandleOrderConfirmed },
+			handle:     func(f *handlerFixture) rabbitmq.HandlerFunc { return f.order.HandleOrderConfirmed },
 			event:      events.OrderConfirmedEvent{OrderID: "order-1", Email: testRecipient},
 			eventKey:   events.OrderConfirmedEventKey,
 			subject:    events.OrderConfirmedSubject,
@@ -77,7 +81,7 @@ func handlerCases() []handlerCase {
 		},
 		{
 			name:       "order paid",
-			handle:     func(f *handlerFixture) HandlerFunc { return f.order.HandleOrderPaid },
+			handle:     func(f *handlerFixture) rabbitmq.HandlerFunc { return f.order.HandleOrderPaid },
 			event:      events.OrderPaidEvent{OrderID: "order-1", Email: testRecipient, Amount: 100},
 			eventKey:   events.OrderPaidEventKey,
 			subject:    events.OrderPaidSubject,
@@ -85,7 +89,7 @@ func handlerCases() []handlerCase {
 		},
 		{
 			name:       "order cancelled",
-			handle:     func(f *handlerFixture) HandlerFunc { return f.order.HandleOrderCancelled },
+			handle:     func(f *handlerFixture) rabbitmq.HandlerFunc { return f.order.HandleOrderCancelled },
 			event:      events.OrderCancelledPayload{OrderID: "order-1", Email: testRecipient, Reason: "out of stock"},
 			eventKey:   events.OrderCancelledEventKey,
 			subject:    events.OrderCancelledSubject,
@@ -135,6 +139,81 @@ func TestHandlers_ValidEvent_SendsMailAndLogsIt(t *testing.T) {
 	}
 }
 
+func TestUserHandlers_EmailChangedUpdatesContactMapping(t *testing.T) {
+	t.Parallel()
+
+	f := newHandlerFixture()
+	event := events.EmailChangedEvent{UserID: "user-1", Email: "new@example.com"}
+
+	require.NoError(t, f.user.HandleEmailChanged(t.Context(), mustMarshal(t, event)))
+
+	assert.Equal(t, "user-1", f.contacts.savedID)
+	assert.Equal(t, "new@example.com", f.contacts.savedEmail)
+	assert.Empty(t, f.sender.calls)
+	assert.Empty(t, f.saver.saved)
+}
+
+func TestUserHandlers_EmailChangedRequiresFields(t *testing.T) {
+	t.Parallel()
+
+	f := newHandlerFixture()
+
+	err := f.user.HandleEmailChanged(t.Context(), mustMarshal(t, events.EmailChangedEvent{UserID: "user-1"}))
+
+	require.ErrorIs(t, err, rabbitmq.ErrUnrecoverable)
+	assert.Empty(t, f.contacts.savedID)
+}
+
+func TestOrderHandlers_ResolveRecipientFromCustomerID(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		handle   func(*OrderEventHandler) rabbitmq.HandlerFunc
+		event    any
+		wantSubj string
+	}{
+		{
+			name:     "order paid",
+			handle:   func(h *OrderEventHandler) rabbitmq.HandlerFunc { return h.HandleOrderPaid },
+			event:    events.OrderPaidEvent{OrderID: "order-1", CustomerID: "customer-1", Amount: 100},
+			wantSubj: events.OrderPaidSubject,
+		},
+		{
+			name:     "order cancelled",
+			handle:   func(h *OrderEventHandler) rabbitmq.HandlerFunc { return h.HandleOrderCancelled },
+			event:    events.OrderCancelledPayload{OrderID: "order-1", CustomerID: "customer-1", Reason: "out of stock"},
+			wantSubj: events.OrderCancelledSubject,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newHandlerFixture()
+			contacts := &fakeContactStore{email: testRecipient}
+			handler := NewOrderEventHandler(f.renderer, f.sender, f.saver, contacts)
+
+			require.NoError(t, tc.handle(handler)(t.Context(), mustMarshal(t, tc.event)))
+			assert.Equal(t, "customer-1", contacts.gotID)
+			assert.Equal(t, []sentMail{{To: testRecipient, Subject: tc.wantSubj, Body: fakeMailBody}}, f.sender.calls)
+		})
+	}
+}
+
+func TestOrderHandlers_ContactLookupFailureIsRetryable(t *testing.T) {
+	t.Parallel()
+
+	f := newHandlerFixture()
+	contacts := &fakeContactStore{err: errors.New("contact store unavailable")}
+	handler := NewOrderEventHandler(f.renderer, f.sender, f.saver, contacts)
+
+	err := handler.HandleOrderPaid(t.Context(), mustMarshal(t, events.OrderPaidEvent{OrderID: "order-1", CustomerID: "customer-1"}))
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, rabbitmq.ErrUnrecoverable)
+	assert.Empty(t, f.sender.calls)
+}
+
 func TestHandlers_InvalidPayload_IsUnrecoverableAndHasNoSideEffects(t *testing.T) {
 	t.Parallel()
 
@@ -146,7 +225,7 @@ func TestHandlers_InvalidPayload_IsUnrecoverableAndHasNoSideEffects(t *testing.T
 
 			err := tc.handle(f)(t.Context(), []byte("{not json"))
 
-			require.ErrorIs(t, err, ErrUnrecoverable)
+			require.ErrorIs(t, err, rabbitmq.ErrUnrecoverable)
 			assert.Empty(t, f.renderer.calls)
 			assert.Empty(t, f.sender.calls)
 			assert.Empty(t, f.saver.saved)
@@ -169,7 +248,7 @@ func TestHandlers_RenderFailure_ReturnsRetryableErrorWithoutSending(t *testing.T
 			err := tc.handle(f)(t.Context(), mustMarshal(t, tc.event))
 
 			require.ErrorIs(t, err, errRender)
-			require.NotErrorIs(t, err, ErrUnrecoverable)
+			require.NotErrorIs(t, err, rabbitmq.ErrUnrecoverable)
 			assert.Empty(t, f.sender.calls)
 			assert.Empty(t, f.saver.saved)
 		})
@@ -202,12 +281,14 @@ func TestHandlers_EmailVerificationRequested_DoesNotPersistVerificationCode(t *t
 	t.Parallel()
 
 	f := newHandlerFixture()
-	event := events.EmailVerificationRequestedEvent{Email: testRecipient, Code: "123456"}
+	event := events.EmailVerificationRequestedEvent{UserID: "user-1", Email: testRecipient, Code: "123456"}
 
 	require.NoError(t, f.user.HandleEmailVerificationRequested(t.Context(), mustMarshal(t, event)))
 
 	assert.Equal(t, []string{"RenderVerification(123456,15)"}, f.renderer.calls)
 
 	require.Len(t, f.saver.saved, 1)
-	assert.Equal(t, events.EmailVerificationRequestedEvent{Email: testRecipient}, f.saver.saved[0].Payload)
+	assert.Equal(t, events.EmailVerificationRequestedEvent{UserID: "user-1", Email: testRecipient}, f.saver.saved[0].Payload)
+	assert.Equal(t, "user-1", f.contacts.savedID)
+	assert.Equal(t, testRecipient, f.contacts.savedEmail)
 }

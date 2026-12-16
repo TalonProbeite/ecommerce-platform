@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Contracts\Outbox\OutboxWriterInterface;
 use App\Contracts\Repositories\ProductImageRepositoryInterface;
 use App\Contracts\Repositories\ProductRepositoryInterface;
 use App\Contracts\Services\ProductImageServiceInterface;
@@ -14,8 +15,11 @@ use App\Exceptions\ProductNotFoundException;
 use App\Exceptions\TooManyProductImagesException;
 use App\Exceptions\UnsupportedImageTypeException;
 use App\Infrastructure\Cache\ProductCache;
+use App\Messaging\Events\ProductImageAdded;
+use App\Messaging\Events\ProductImageUpdated;
 use App\Models\ProductImage;
 use Aws\Exception\AwsException;
+use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\Config;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +41,7 @@ final class ProductImageService implements ProductImageServiceInterface
         #[Config('catalog.product_images.max_per_product')] private readonly int $maxImagesPerProduct,
         #[Config('catalog.product_images.allowed_mime_types')] private readonly array $allowedMimeTypes,
         private readonly ProductCache $productCache,
+        private readonly OutboxWriterInterface $outbox,
     ) {
     }
 
@@ -102,6 +107,22 @@ final class ProductImageService implements ProductImageServiceInterface
             // Write the object after the row: if the write fails, the transaction rolls back the row.
             $this->storeObject($objectKey, $file, $mimeType);
 
+            $currentMain = $image->is_main
+                ? $image
+                : $existing->firstWhere('is_main', true);
+
+            $this->outbox->enqueue(
+                new ProductImageAdded(
+                    productId: $productId,
+                    storeId: $storeId,
+                    imageId: $image->id,
+                    url: $this->imageUrl($image),
+                    isMain: (bool) $image->is_main,
+                    mainImageUrl: $currentMain !== null ? $this->imageUrl($currentMain) : null,
+                ),
+                CarbonImmutable::now(),
+            );
+
             DB::afterCommit(function () use ($productId): void {
                 $this->productCache->invalidateCard($productId);
                 $this->productCache->invalidateLists();
@@ -127,6 +148,18 @@ final class ProductImageService implements ProductImageServiceInterface
 
             $updated = $this->imageRepository->update($image, ['is_main' => true]);
 
+            $this->outbox->enqueue(
+                new ProductImageUpdated(
+                    productId: $productId,
+                    storeId: $storeId,
+                    imageId: $updated->id,
+                    url: $this->imageUrl($updated),
+                    isMain: true,
+                    mainImageUrl: $this->imageUrl($updated),
+                ),
+                CarbonImmutable::now(),
+            );
+
             DB::afterCommit(function () use ($productId): void {
                 $this->productCache->invalidateCard($productId);
                 $this->productCache->invalidateLists();
@@ -151,8 +184,20 @@ final class ProductImageService implements ProductImageServiceInterface
                 $replacement = $this->imageRepository->firstForProduct($productId);
 
                 if ($replacement !== null) {
-                    $this->imageRepository->update($replacement, ['is_main' => true]);
+                    $replacement = $this->imageRepository->update($replacement, ['is_main' => true]);
                 }
+
+                $this->outbox->enqueue(
+                    new ProductImageUpdated(
+                        productId: $productId,
+                        storeId: $storeId,
+                        imageId: $replacement->id ?? $imageId,
+                        url: $replacement !== null ? $this->imageUrl($replacement) : null,
+                        isMain: $replacement !== null,
+                        mainImageUrl: $replacement !== null ? $this->imageUrl($replacement) : null,
+                    ),
+                    CarbonImmutable::now(),
+                );
             }
 
             // Remove the object only after a successful commit, so a rollback keeps the file.
@@ -282,5 +327,10 @@ final class ProductImageService implements ProductImageServiceInterface
     private function buildObjectKey(string $storeId, string $productId, string $imageId, string $extension): string
     {
         return sprintf('stores/%s/products/%s/%s.%s', $storeId, $productId, $imageId, $extension);
+    }
+
+    private function imageUrl(ProductImage $image): string
+    {
+        return Storage::disk($this->disk)->url($image->object_key);
     }
 }

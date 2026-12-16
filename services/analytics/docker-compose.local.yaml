@@ -1,0 +1,151 @@
+name: analytics-local
+
+x-analytics-app: &analytics-app
+  build:
+    context: ..
+    dockerfile: analytics/Dockerfile
+  image: analytics-app:local
+  restart: unless-stopped
+  env_file:
+    - .env
+  environment:
+    APP_ENV: ${APP_ENV:-local}
+    APP_URL: ${APP_URL:-https://localhost:8448}
+    LOG_CHANNEL: ${LOG_CHANNEL:-stderr}
+    LOG_LEVEL: ${LOG_LEVEL:-debug}
+
+    DB_CONNECTION: sqlite
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    SESSION_DRIVER: file
+
+    CLICKHOUSE_HOST: clickhouse
+    CLICKHOUSE_PORT: "8123"
+    CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-analytics}
+
+    RABBITMQ_HOST: rabbitmq
+    RABBITMQ_PORT: "5672"
+    RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+    RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+    RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+
+    JWT_PUBLIC_KEY_B64: ${JWT_PUBLIC_KEY_B64:-}
+    JWT_ALGO: ${JWT_ALGO:-RS256}
+    ANALYTICS_ROLES: ${ANALYTICS_ROLES:-analyst,admin}
+  networks:
+    - shop_global
+    - analytics_internal
+
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    container_name: analytics-clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DATABASE:-analytics}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-analytics}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-analytics_secret}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - analytics_clickhouse_data:/var/lib/clickhouse
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
+    networks:
+      - analytics_internal
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user \"$CLICKHOUSE_USER\" --password \"$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: analytics-rabbitmq
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - analytics_rabbitmq_data:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:5677:5672"
+      - "127.0.0.1:15677:15672"
+    networks:
+      - shop_global
+      - analytics_internal
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  analytics-app:
+    <<: *analytics-app
+    container_name: analytics-app
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8085:8080"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  analytics-consumer:
+    <<: *analytics-app
+    container_name: analytics-consumer
+    command: ["php", "artisan", "analytics:consume"]
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  analytics-nginx:
+    image: nginx:alpine
+    container_name: analytics-nginx
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8448:443"
+      - "127.0.0.1:8086:80"
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      analytics-app:
+        condition: service_healthy
+    networks:
+      - shop_global
+      - analytics_internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-check-certificate -q --spider https://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  analytics_clickhouse_data:
+  analytics_rabbitmq_data:
+
+networks:
+  shop_global:
+    driver: bridge
+  analytics_internal:
+    driver: bridge

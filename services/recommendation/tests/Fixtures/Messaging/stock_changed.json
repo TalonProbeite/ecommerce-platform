@@ -1,0 +1,10 @@
+{
+  "event_id": "018f3c55-3b4c-7d5e-8f6a-7b8c9d0e1f2a",
+  "schema_version": 1,
+  "occurred_at": "2026-11-20T11:15:00.222222+00:00",
+  "product_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "store_id": "3d9a1c2e-4b5f-4a6d-9e8f-1a2b3c4d5e6f",
+  "quantity": 10,
+  "reserved": 3,
+  "available": 7
+}

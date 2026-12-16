@@ -1,0 +1,37 @@
+# Build context is services/. Exclude everything, then re-include analytics/ only.
+**
+!analytics
+!analytics/**
+
+# Host-installed dependencies and caches: the image installs its own.
+analytics/vendor/**
+analytics/node_modules/**
+analytics/rr
+analytics/.rr.yaml
+analytics/.phpunit.cache/**
+analytics/.phpunit.result.cache
+analytics/storage/app/**
+analytics/storage/framework/cache/**
+analytics/storage/framework/sessions/**
+analytics/storage/framework/views/**
+analytics/storage/framework/testing/**
+analytics/storage/logs/**
+analytics/bootstrap/cache/*.php
+analytics/database/*.sqlite*
+
+# Secrets and local env files
+analytics/.env
+analytics/.env.*
+analytics/.git/**
+
+# IDE and AI tooling
+analytics/AGENTS.md
+analytics/CLAUDE.md
+analytics/.ai/**
+analytics/.agents/**
+
+# Not needed inside the image
+analytics/docker/**
+analytics/docker-compose*.yaml
+analytics/Dockerfile.dockerignore
+analytics/**/*.log

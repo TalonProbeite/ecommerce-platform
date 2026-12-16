@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { IS_CATALOG_LIVE } from '@/api/endpoints'
 import { CatalogError, catalogErrorMessage } from '@/lib/catalog/api'
 import { getProduct, getStore, listProducts, listStoreCategories, listStores } from '@/services/catalog'
-import type { Category, Product, ProductListParams, Store } from '@/types/catalog'
+import { searchCatalogProducts } from '@/services/search'
+import type { CatalogSearchParams, Category, Product, ProductListParams, Store } from '@/types/catalog'
 
 export const LIVE_CATALOG = IS_CATALOG_LIVE
 
@@ -69,6 +70,26 @@ export function useCatalogProducts(params: ProductListParams, enabled = LIVE_CAT
     (signal) => listProducts(params, signal),
     [JSON.stringify(params)],
     enabled,
+  )
+}
+
+export function useCatalogSearch(params: CatalogSearchParams, enabled = LIVE_CATALOG) {
+  return useAsyncResource(
+    (signal) => searchCatalogProducts(params, signal),
+    [JSON.stringify(params)],
+    enabled,
+  )
+}
+
+export function useStoreCategoriesForStores(stores: Store[], enabled = LIVE_CATALOG) {
+  const storeIds = stores.map((store) => store.id).join('|')
+  return useAsyncResource(
+    async (signal) => {
+      const lists = await Promise.all(stores.map((store) => listStoreCategories(store.id, signal)))
+      return lists.flat()
+    },
+    [storeIds],
+    enabled && stores.length > 0,
   )
 }
 
