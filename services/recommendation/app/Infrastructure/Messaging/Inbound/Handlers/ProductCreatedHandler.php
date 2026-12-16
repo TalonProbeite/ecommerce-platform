@@ -45,7 +45,7 @@ final readonly class ProductCreatedHandler implements InboundHandler
             pricePerHour: $dto->pricePerHour,
             depositAmount: $dto->depositAmount,
             isActive: $dto->isActive,
-            sourceUpdatedAt: $dto->sourceUpdatedAt ?? $now,
+            sourceUpdatedAt: $dto->sourceUpdatedAt ?? $dto->occurredAt,
         ));
     }
 }

@@ -31,10 +31,6 @@ final class PgvectorProductIndex implements ProductIndex
             return;
         }
 
-        if ($existing !== null && $existing->trashed()) {
-            $existing->restore();
-        }
-
         /** @var array<string, mixed> $data */
         $data = [
             'store_id' => $product->storeId,
@@ -70,12 +66,30 @@ final class PgvectorProductIndex implements ProductIndex
             return;
         }
 
-        $existing->fill($data)->save();
+        $existing->fill($data);
+
+        // Restore only together with the new snapshot so a failed embedding
+        // call cannot expose a deleted product with stale data.
+        if ($existing->trashed()) {
+            $existing->deleted_at = null;
+        }
+
+        $existing->save();
     }
 
-    public function delete(string $productId): void
+    public function delete(string $productId, DateTimeInterface $at): void
     {
-        ProductProjection::query()->whereKey($productId)->delete();
+        $projection = ProductProjection::withTrashed()->find($productId);
+
+        if ($projection === null || $projection->source_updated_at->greaterThanOrEqualTo($at)) {
+            return;
+        }
+
+        $projection->forceFill(['source_updated_at' => $at])->save();
+
+        if (! $projection->trashed()) {
+            $projection->delete();
+        }
     }
 
     public function setStock(string $productId, bool $available, DateTimeInterface $at): bool

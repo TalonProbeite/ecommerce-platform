@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Embeddings;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Prompts\EmbeddingsPrompt;
+use RuntimeException;
 use Tests\TestCase;
 
 class PgvectorProductIndexTest extends TestCase
@@ -70,7 +71,7 @@ class PgvectorProductIndexTest extends TestCase
             $this->index->setStock($productId, true, $this->time('+1 second'));
         }
 
-        $this->index->delete($deleted);
+        $this->index->delete($deleted, $this->time('+2 seconds'));
 
         $matches = $this->index->search(
             new SearchQuery(storeId: $store, text: 'Sofa', limit: 10, minSimilarity: 0.5),
@@ -231,7 +232,7 @@ class PgvectorProductIndexTest extends TestCase
         $storeId = (string) Str::uuid7();
 
         $this->index->upsert($this->snapshot($productId, $storeId, 'Sofa'));
-        $this->index->delete($productId);
+        $this->index->delete($productId, $this->time('+30 seconds'));
 
         $this->assertSoftDeleted('product_projections', ['product_id' => $productId]);
 
@@ -246,6 +247,87 @@ class PgvectorProductIndexTest extends TestCase
 
         $this->assertFalse($projection->trashed());
         $this->assertSame(1, $this->embeddingCalls);
+    }
+
+    public function test_stale_delete_is_ignored_and_newer_delete_advances_the_timestamp(): void
+    {
+        $this->fakeEmbeddings(['Sofa' => $this->vector(0)]);
+
+        $productId = (string) Str::uuid7();
+        $storeId = (string) Str::uuid7();
+
+        $this->index->upsert($this->snapshot(
+            $productId,
+            $storeId,
+            'Sofa',
+            sourceUpdatedAt: $this->time('+2 minutes'),
+        ));
+
+        $this->index->delete($productId, $this->time('+1 minute'));
+
+        $this->assertNotSoftDeleted('product_projections', ['product_id' => $productId]);
+
+        $this->index->delete($productId, $this->time('+3 minutes'));
+
+        $this->assertSoftDeleted('product_projections', ['product_id' => $productId]);
+        $this->assertTrue(
+            ProductProjection::withTrashed()->findOrFail($productId)->source_updated_at->equalTo($this->time('+3 minutes')),
+        );
+    }
+
+    public function test_stale_upsert_cannot_restore_a_newer_delete(): void
+    {
+        $this->fakeEmbeddings(['Sofa' => $this->vector(0)]);
+
+        $productId = (string) Str::uuid7();
+        $storeId = (string) Str::uuid7();
+
+        $this->index->upsert($this->snapshot($productId, $storeId, 'Sofa'));
+        $this->index->delete($productId, $this->time('+2 minutes'));
+        $this->index->upsert($this->snapshot(
+            $productId,
+            $storeId,
+            'Old Sofa',
+            sourceUpdatedAt: $this->time('+1 minute'),
+        ));
+
+        $projection = ProductProjection::withTrashed()->findOrFail($productId);
+
+        $this->assertTrue($projection->trashed());
+        $this->assertSame('Sofa', $projection->name);
+        $this->assertSame(1, $this->embeddingCalls);
+    }
+
+    public function test_failed_upsert_does_not_restore_a_soft_deleted_projection(): void
+    {
+        $this->fakeEmbeddings(['Old sofa' => $this->vector(0)]);
+
+        $productId = (string) Str::uuid7();
+        $storeId = (string) Str::uuid7();
+
+        $this->index->upsert($this->snapshot($productId, $storeId, 'Old sofa'));
+        $this->index->delete($productId, $this->time('+30 seconds'));
+
+        Embeddings::fake(function (): never {
+            throw new RuntimeException('Embedding provider is unavailable.');
+        });
+
+        try {
+            $this->index->upsert($this->snapshot(
+                $productId,
+                $storeId,
+                'New sofa',
+                sourceUpdatedAt: $this->time('+1 minute'),
+            ));
+            self::fail('Expected the embedding failure to propagate.');
+        } catch (RuntimeException $exception) {
+            self::assertSame('Embedding provider is unavailable.', $exception->getMessage());
+        }
+
+        $projection = ProductProjection::withTrashed()->findOrFail($productId);
+
+        $this->assertTrue($projection->trashed());
+        $this->assertSame('Old sofa', $projection->name);
     }
 
     public function test_stock_updates_are_guarded_by_time(): void

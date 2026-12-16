@@ -13,7 +13,7 @@ interface ProductIndex
 {
     public function upsert(ProductSnapshot $product): void;
 
-    public function delete(string $productId): void;
+    public function delete(string $productId, DateTimeInterface $at): void;
 
     /**
      * @return bool True when the product is indexed, false when it is unknown.

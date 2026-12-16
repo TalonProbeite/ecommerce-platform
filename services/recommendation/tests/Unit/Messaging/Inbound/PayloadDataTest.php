@@ -97,4 +97,16 @@ final class PayloadDataTest extends TestCase
             'available' => -1,
         ]));
     }
+
+    #[Test]
+    public function it_rejects_inconsistent_stock_availability(): void
+    {
+        $this->expectException(InvalidMessageException::class);
+
+        StockChangedData::fromPayload(EventFixtures::payloadWith('stock_changed', [
+            'quantity' => 10,
+            'reserved' => 3,
+            'available' => 6,
+        ]));
+    }
 }

@@ -45,6 +45,12 @@ final readonly class StockChangedData
             ],
         );
 
+        if ((int) $data['available'] !== (int) $data['quantity'] - (int) $data['reserved']) {
+            throw new InvalidMessageException([
+                'available' => ['The available field must equal quantity minus reserved.'],
+            ]);
+        }
+
         $sourceUpdatedAt = isset($data['source_updated_at']) && is_string($data['source_updated_at'])
             ? CarbonImmutable::parse($data['source_updated_at'])
             : null;

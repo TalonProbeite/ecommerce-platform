@@ -316,7 +316,7 @@ final class RecommendationServiceTest extends TestCase
 
         $result = $this->service($llm, $index)->chat($userId, $storeId, 'Нужна дрель');
 
-        self::assertSame('Нашли 2 вариантов', $result->answer);
+        self::assertSame('Найдено вариантов: 2', $result->answer);
         self::assertSame(['product-1', 'product-2'], $result->productIds());
         self::assertSame('https://rentify.test/products/product-1', $result->products[0]->link);
         self::assertCount(1, $llm->explainCalls);
@@ -325,8 +325,50 @@ final class RecommendationServiceTest extends TestCase
         $messages = $this->messages($conversation);
 
         self::assertCount(2, $messages);
-        self::assertSame('Нашли 2 вариантов', $messages[1]->content);
+        self::assertSame('Найдено вариантов: 2', $messages[1]->content);
         self::assertSame(['product_ids' => ['product-1', 'product-2']], $messages[1]->meta);
+    }
+
+    #[Test]
+    public function a_failed_analysis_does_not_leave_an_empty_conversation(): void
+    {
+        $userId = (string) Str::uuid7();
+        $storeId = (string) Str::uuid7();
+
+        $llm = new FakeLlmClient($this->relevantIntent($this->searchQueryFor($storeId)));
+        $llm->analyzeException = new RuntimeException('Gemini is unavailable.');
+        $index = new FakeProductIndex();
+
+        try {
+            $this->service($llm, $index)->chat($userId, $storeId, 'Нужна дрель');
+            self::fail('Expected the analysis failure to propagate.');
+        } catch (RuntimeException $exception) {
+            self::assertSame('Gemini is unavailable.', $exception->getMessage());
+        }
+
+        self::assertSame(0, Conversation::query()->count());
+        self::assertSame(0, ConversationMessage::query()->count());
+        self::assertSame([], $index->queries);
+    }
+
+    #[Test]
+    public function it_clamps_the_search_limit_to_the_supported_range(): void
+    {
+        $userId = (string) Str::uuid7();
+        $storeId = (string) Str::uuid7();
+        $llm = new FakeLlmClient($this->relevantIntent($this->searchQueryFor($storeId)));
+        $index = new FakeProductIndex();
+        $service = $this->service($llm, $index);
+
+        config(['recommendation.result_limit' => 99]);
+        $service->chat($userId, $storeId, 'Нужна дрель');
+
+        config(['recommendation.result_limit' => 0]);
+        $service->chat($userId, $storeId, 'Нужна дрель', limit: -5);
+
+        self::assertCount(2, $index->queries);
+        self::assertSame(20, $index->queries[0]->limit);
+        self::assertSame(1, $index->queries[1]->limit);
     }
 
     private function service(FakeLlmClient $llm, FakeProductIndex $index): RecommendationService

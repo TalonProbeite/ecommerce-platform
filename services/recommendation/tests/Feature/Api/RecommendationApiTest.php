@@ -145,6 +145,72 @@ final class RecommendationApiTest extends TestCase
     }
 
     #[Test]
+    public function uppercase_uuid_values_are_normalized_across_follow_up_messages(): void
+    {
+        $storeId = strtoupper((string) Str::uuid7());
+        $llm = new FakeLlmClient(new QueryIntent(
+            isRelevant: true,
+            refusal: null,
+            searchQuery: new SearchQuery($storeId, 'дрель', 5, 0.4),
+        ));
+        $index = new FakeProductIndex();
+
+        $this->app->instance(\App\Recommendation\Contracts\LlmClient::class, $llm);
+        $this->app->instance(\App\Recommendation\Contracts\ProductIndex::class, $index);
+
+        $headers = $this->headers($this->tokenFor(Role::CUSTOMER, userId: self::USER_ID));
+
+        $first = $this->postJson('/recommendations/chat', [
+            'message' => 'Нужна дрель',
+            'store_id' => $storeId,
+        ], $headers)->assertOk();
+
+        $conversationId = (string) $first->json('conversation_id');
+
+        $this->postJson('/recommendations/chat', [
+            'message' => 'А подешевле?',
+            'store_id' => $storeId,
+            'conversation_id' => strtoupper($conversationId),
+        ], $headers)
+            ->assertOk()
+            ->assertJsonPath('conversation_id', $conversationId);
+
+        self::assertCount(2, $index->queries);
+        self::assertSame(strtolower($storeId), $index->queries[0]->storeId);
+        self::assertSame(strtolower($storeId), $index->queries[1]->storeId);
+    }
+
+    #[Test]
+    public function chat_is_rate_limited_per_user(): void
+    {
+        config(['recommendation.chat_rate_limit' => 1]);
+
+        $llm = new FakeLlmClient(new QueryIntent(
+            isRelevant: false,
+            refusal: 'Я помогаю только с подбором товаров для аренды.',
+            searchQuery: null,
+        ));
+        $this->app->instance(\App\Recommendation\Contracts\LlmClient::class, $llm);
+        $this->app->instance(\App\Recommendation\Contracts\ProductIndex::class, new FakeProductIndex());
+
+        $payload = [
+            'message' => 'Расскажи рецепт борща',
+            'store_id' => (string) Str::uuid7(),
+        ];
+        $headers = $this->headers($this->tokenFor(Role::CUSTOMER, userId: self::USER_ID));
+
+        $this->postJson('/recommendations/chat', $payload, $headers)->assertOk();
+        $this->postJson('/recommendations/chat', $payload, $headers)->assertStatus(429);
+
+        $otherHeaders = $this->headers($this->tokenFor(
+            Role::CUSTOMER,
+            userId: '22222222-2222-4222-8222-222222222222',
+        ));
+
+        $this->postJson('/recommendations/chat', $payload, $otherHeaders)->assertOk();
+    }
+
+    #[Test]
     public function conversation_history_is_visible_only_to_its_owner(): void
     {
         $conversations = $this->app->make(ConversationService::class);

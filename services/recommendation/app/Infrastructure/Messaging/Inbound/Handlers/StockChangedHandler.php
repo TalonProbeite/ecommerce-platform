@@ -40,7 +40,7 @@ final readonly class StockChangedHandler implements InboundHandler
         $found = $this->index->setStock(
             $dto->productId,
             $dto->available > 0,
-            $dto->sourceUpdatedAt ?? $now,
+            $dto->sourceUpdatedAt ?? $dto->occurredAt,
         );
 
         if (! $found) {

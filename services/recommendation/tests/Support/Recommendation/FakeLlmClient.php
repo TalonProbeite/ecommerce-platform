@@ -23,6 +23,8 @@ final class FakeLlmClient implements LlmClient
      */
     public array $explainCalls = [];
 
+    public ?Throwable $analyzeException = null;
+
     public ?Throwable $explainException = null;
 
     /** @var list<string>|null */
@@ -43,6 +45,10 @@ final class FakeLlmClient implements LlmClient
             'history' => $history,
             'message' => $message,
         ];
+
+        if ($this->analyzeException !== null) {
+            throw $this->analyzeException;
+        }
 
         return $this->intent;
     }

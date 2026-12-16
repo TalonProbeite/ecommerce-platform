@@ -13,12 +13,15 @@ use App\Recommendation\DTO\ProductMatch;
 use App\Recommendation\DTO\QueryIntent;
 use App\Recommendation\DTO\SearchQuery;
 use App\Recommendation\Exceptions\ConversationStoreMismatchException;
+use Illuminate\Support\Str;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
 final class RecommendationService
 {
     public const EMPTY_RESULT_ANSWER = 'Точного совпадения не найдено, попробуйте уточнить запрос';
+
+    private const MAX_RESULT_LIMIT = 20;
 
     public function __construct(
         private readonly ConversationService $conversations,
@@ -35,19 +38,34 @@ final class RecommendationService
         ?string $conversationId = null,
         ?int $limit = null,
     ): ChatResult {
-        $conversation = $this->resolveConversation($userId, $storeId, $conversationId);
+        $storeId = Str::lower($storeId);
+        $conversationId = $conversationId === null ? null : Str::lower($conversationId);
 
-        $history = $this->conversations->recentHistory($conversation);
-        $intent = $this->llm->analyze($history, $message);
+        $conversation = $conversationId === null
+            ? null
+            : $this->conversations->findActive($userId, $conversationId);
+
+        if ($conversation !== null && $conversation->store_id !== $storeId) {
+            throw new ConversationStoreMismatchException(
+                conversationId: $conversation->id,
+                requestedStoreId: $storeId,
+                conversationStoreId: $conversation->store_id,
+            );
+        }
+
+        $history = $conversation === null
+            ? []
+            : $this->conversations->recentHistory($conversation);
+        $intent = $this->llm->analyze($history, $message, $storeId);
 
         if (! $intent->isRelevant) {
             $answer = $intent->refusal ?? '';
 
-            return $this->complete($conversation, $message, $answer, [], []);
+            return $this->complete($conversation, $userId, $storeId, $message, $answer, [], []);
         }
 
         $matches = $this->index->search(
-            $this->searchQuery($conversation, $intent, $message, $limit),
+            $this->searchQuery($storeId, $intent, $message, $limit),
         );
 
         $filters = $this->extractedFilters($intent);
@@ -55,6 +73,8 @@ final class RecommendationService
         if ($matches === []) {
             return $this->complete(
                 $conversation,
+                $userId,
+                $storeId,
                 $message,
                 self::EMPTY_RESULT_ANSWER,
                 [],
@@ -67,8 +87,10 @@ final class RecommendationService
         if ($explanation === null) {
             return $this->complete(
                 $conversation,
+                $userId,
+                $storeId,
                 $message,
-                sprintf('Нашли %d вариантов', count($matches)),
+                sprintf('Найдено вариантов: %d', count($matches)),
                 $this->withProductLinks($matches),
                 $filters,
             );
@@ -79,6 +101,8 @@ final class RecommendationService
         if ($matches === []) {
             return $this->complete(
                 $conversation,
+                $userId,
+                $storeId,
                 $message,
                 self::EMPTY_RESULT_ANSWER,
                 [],
@@ -88,6 +112,8 @@ final class RecommendationService
 
         return $this->complete(
             $conversation,
+            $userId,
+            $storeId,
             $message,
             $explanation->answer,
             $this->withProductLinks($matches),
@@ -95,28 +121,8 @@ final class RecommendationService
         );
     }
 
-    private function resolveConversation(
-        string $userId,
-        string $storeId,
-        ?string $conversationId,
-    ): Conversation {
-        $conversation = $conversationId === null
-            ? $this->conversations->create($userId, $storeId)
-            : $this->conversations->findActive($userId, $conversationId);
-
-        if ($conversation->store_id !== $storeId) {
-            throw new ConversationStoreMismatchException(
-                conversationId: $conversation->id,
-                requestedStoreId: $storeId,
-                conversationStoreId: $conversation->store_id,
-            );
-        }
-
-        return $conversation;
-    }
-
     private function searchQuery(
-        Conversation $conversation,
+        string $storeId,
         QueryIntent $intent,
         string $message,
         ?int $limit,
@@ -128,10 +134,12 @@ final class RecommendationService
             $text = trim($message);
         }
 
+        $effectiveLimit = $limit ?? (int) config('recommendation.result_limit', 5);
+
         return new SearchQuery(
-            storeId: $conversation->store_id,
+            storeId: $storeId,
             text: $text,
-            limit: $limit ?? (int) config('recommendation.result_limit', 5),
+            limit: max(1, min(self::MAX_RESULT_LIMIT, $effectiveLimit)),
             minSimilarity: (float) config('recommendation.min_similarity', 0.4),
             priceMin: $query?->priceMin,
             priceMax: $query?->priceMax,
@@ -215,12 +223,16 @@ final class RecommendationService
      * @param  array<string, int>  $extractedFilters
      */
     private function complete(
-        Conversation $conversation,
+        ?Conversation $conversation,
+        string $userId,
+        string $storeId,
         string $message,
         string $answer,
         array $products,
         array $extractedFilters,
     ): ChatResult {
+        $conversation ??= $this->conversations->create($userId, $storeId);
+
         $productIds = array_map(
             static fn (ProductMatch $product): string => $product->productId,
             $products,

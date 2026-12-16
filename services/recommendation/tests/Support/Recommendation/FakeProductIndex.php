@@ -29,7 +29,7 @@ final class FakeProductIndex implements ProductIndex
     {
     }
 
-    public function delete(string $productId): void
+    public function delete(string $productId, DateTimeInterface $at): void
     {
     }
 

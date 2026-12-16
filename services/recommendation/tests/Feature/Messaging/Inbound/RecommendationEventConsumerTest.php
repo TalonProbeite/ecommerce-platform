@@ -8,7 +8,6 @@ use App\Infrastructure\Messaging\Inbound\InboundMessageRouterInterface;
 use App\Infrastructure\Messaging\Inbound\InboundOutcome;
 use App\Messaging\RoutingKeys;
 use App\Models\ProductProjection;
-use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Embeddings;
@@ -34,8 +33,6 @@ final class RecommendationEventConsumerTest extends TestCase
     #[Test]
     public function a_product_created_event_is_indexed(): void
     {
-        $startedAt = CarbonImmutable::now()->subSecond();
-
         $outcome = $this->dispatch(RoutingKeys::PRODUCT_CREATED, EventFixtures::payload('product_created'));
 
         self::assertSame(InboundOutcome::Ack, $outcome);
@@ -54,7 +51,10 @@ final class RecommendationEventConsumerTest extends TestCase
 
         self::assertNotNull($projection->embedding);
         self::assertSame(1, $this->embeddingCalls);
-        self::assertTrue($projection->source_updated_at->greaterThanOrEqualTo($startedAt));
+        self::assertSame(
+            '2026-11-20T10:00:00.123456+00:00',
+            $projection->source_updated_at->format('Y-m-d\TH:i:s.uP'),
+        );
     }
 
     #[Test]
@@ -98,6 +98,37 @@ final class RecommendationEventConsumerTest extends TestCase
 
         self::assertSame(InboundOutcome::Ack, $outcome);
         self::assertSoftDeleted('product_projections', [
+            'product_id' => '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d',
+        ]);
+    }
+
+    #[Test]
+    public function a_stale_product_deleted_event_does_not_hide_a_newer_projection(): void
+    {
+        $this->dispatch(RoutingKeys::PRODUCT_CREATED, EventFixtures::payloadWith('product_created', [
+            'source_updated_at' => '2027-01-01T00:00:00.123456+00:00',
+        ]));
+
+        $outcome = $this->dispatch(RoutingKeys::PRODUCT_DELETED, EventFixtures::payload('product_deleted'));
+
+        self::assertSame(InboundOutcome::Ack, $outcome);
+        $this->assertNotSoftDeleted('product_projections', [
+            'product_id' => '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d',
+        ]);
+    }
+
+    #[Test]
+    public function a_stale_product_updated_event_does_not_restore_a_newer_delete(): void
+    {
+        $this->dispatch(RoutingKeys::PRODUCT_CREATED, EventFixtures::payload('product_created'));
+        $this->dispatch(RoutingKeys::PRODUCT_DELETED, EventFixtures::payload('product_deleted'));
+
+        $outcome = $this->dispatch(RoutingKeys::PRODUCT_UPDATED, EventFixtures::payloadWith('product_updated', [
+            'source_updated_at' => '2026-11-21T09:30:00.654321+00:00',
+        ]));
+
+        self::assertSame(InboundOutcome::Ack, $outcome);
+        $this->assertSoftDeleted('product_projections', [
             'product_id' => '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d',
         ]);
     }

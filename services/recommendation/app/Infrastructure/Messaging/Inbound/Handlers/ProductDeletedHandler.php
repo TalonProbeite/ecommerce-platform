@@ -35,6 +35,6 @@ final readonly class ProductDeletedHandler implements InboundHandler
 
     public function handle(object $dto, CarbonImmutable $now): void
     {
-        $this->index->delete($dto->productId);
+        $this->index->delete($dto->productId, $dto->occurredAt);
     }
 }

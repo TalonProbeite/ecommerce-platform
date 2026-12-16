@@ -86,7 +86,7 @@ class RecommendationDtosTest extends TestCase
         $index = new StubProductIndex();
         $index->upsert($this->snapshot());
         $index->setStock('product-1', true, new DateTimeImmutable());
-        $index->delete('product-2');
+        $index->delete('product-2', new DateTimeImmutable());
         $index->reindex();
 
         $this->assertSame([], $index->search(

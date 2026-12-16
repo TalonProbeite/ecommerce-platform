@@ -131,6 +131,26 @@ final class LaravelAiLlmClientTest extends TestCase
     }
 
     #[Test]
+    public function negative_or_non_integer_price_filters_are_discarded(): void
+    {
+        IntentAgent::fake([[
+            'is_relevant' => true,
+            'refusal' => null,
+            'search_query' => 'диван',
+            'filters' => [
+                'price_min' => -100,
+                'price_max' => 'not-a-number',
+            ],
+        ]]);
+
+        $intent = $this->client()->analyze([], 'Ищу диван');
+
+        self::assertNotNull($intent->searchQuery);
+        self::assertNull($intent->searchQuery->priceMin);
+        self::assertNull($intent->searchQuery->priceMax);
+    }
+
+    #[Test]
     public function a_provider_exception_propagates_to_the_caller(): void
     {
         IntentAgent::fake(function (): never {

@@ -218,11 +218,17 @@ final class LaravelAiLlmClient implements LlmClient
 
     private function nonNegativeInt(mixed $value): ?int
     {
-        if (! is_int($value) && ! (is_string($value) && is_numeric($value))) {
-            return null;
+        if (is_int($value)) {
+            return $value >= 0 ? $value : null;
         }
 
-        return max(0, (int) $value);
+        if (is_string($value)) {
+            $value = trim($value);
+
+            return $value !== '' && ctype_digit($value) ? (int) $value : null;
+        }
+
+        return null;
     }
 
     private function singleLine(string $value): string
