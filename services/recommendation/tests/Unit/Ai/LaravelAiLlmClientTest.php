@@ -274,9 +274,12 @@ final class LaravelAiLlmClientTest extends TestCase
     #[Test]
     public function explain_uses_only_the_given_products_and_returns_the_agent_text(): void
     {
-        ExplainAgent::fake(['Подойдут Drill за 15.00 EUR в час и Hammer Drill за 17.00 EUR в час.']);
+        ExplainAgent::fake([[
+            'relevant_items' => [1, 2],
+            'answer' => 'Подойдут Drill за 15.00 EUR в час и Hammer Drill за 17.00 EUR в час.',
+        ]]);
 
-        $answer = $this->client()->explain(
+        $explanation = $this->client()->explain(
             new QueryIntent(
                 isRelevant: true,
                 refusal: null,
@@ -288,7 +291,8 @@ final class LaravelAiLlmClientTest extends TestCase
             ],
         );
 
-        self::assertSame('Подойдут Drill за 15.00 EUR в час и Hammer Drill за 17.00 EUR в час.', $answer);
+        self::assertSame('Подойдут Drill за 15.00 EUR в час и Hammer Drill за 17.00 EUR в час.', $explanation->answer);
+        self::assertSame(['product-1', 'product-2'], $explanation->productIds);
 
         ExplainAgent::assertPrompted(function (AgentPrompt $prompt): bool {
             self::assertStringContainsString('Drill', $prompt->prompt);
@@ -300,6 +304,68 @@ final class LaravelAiLlmClientTest extends TestCase
 
             return true;
         });
+    }
+
+    #[Test]
+    public function explain_ignores_positions_outside_the_candidate_list_and_duplicates(): void
+    {
+        ExplainAgent::fake([[
+            'relevant_items' => [0, 2, 2, 9, '3', 'x', -1],
+            'answer' => 'Подойдут вторая и третья модели.',
+        ]]);
+
+        $explanation = $this->client()->explain(
+            new QueryIntent(
+                isRelevant: true,
+                refusal: null,
+                searchQuery: new SearchQuery('store-1', 'дрель', 5, 0.4),
+            ),
+            [
+                new ProductMatch('product-1', 'Drill', 1500, 5000, 0.87),
+                new ProductMatch('product-2', 'Hammer Drill', 1700, 5500, 0.82),
+                new ProductMatch('product-3', 'Rotary Hammer', 1900, 6000, 0.8),
+            ],
+        );
+
+        self::assertSame(['product-2', 'product-3'], $explanation->productIds);
+    }
+
+    #[Test]
+    public function explain_returns_no_products_when_the_agent_selects_none(): void
+    {
+        ExplainAgent::fake([[
+            'relevant_items' => [],
+            'answer' => 'Подходящих товаров не найдено.',
+        ]]);
+
+        $explanation = $this->client()->explain(
+            new QueryIntent(
+                isRelevant: true,
+                refusal: null,
+                searchQuery: new SearchQuery('store-1', 'микрофон', 5, 0.4),
+            ),
+            [
+                new ProductMatch('product-1', 'Screwdriver', 1500, 5000, 0.58),
+            ],
+        );
+
+        self::assertSame('Подходящих товаров не найдено.', $explanation->answer);
+        self::assertSame([], $explanation->productIds);
+    }
+
+    #[Test]
+    public function the_explain_schema_requires_positions_and_an_answer(): void
+    {
+        $factory = new JsonSchemaTypeFactory();
+        $serialized = $factory->object((new ExplainAgent())->schema($factory))->toArray();
+
+        self::assertSame(
+            ['relevant_items', 'answer'],
+            array_keys($serialized['properties']),
+        );
+        self::assertSame(['relevant_items', 'answer'], $serialized['required']);
+        self::assertSame('array', $serialized['properties']['relevant_items']['type']);
+        self::assertSame('integer', $serialized['properties']['relevant_items']['items']['type']);
     }
 
     #[Test]

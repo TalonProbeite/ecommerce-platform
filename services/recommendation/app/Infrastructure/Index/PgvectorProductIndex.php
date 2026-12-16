@@ -111,6 +111,14 @@ final class PgvectorProductIndex implements ProductIndex
             ->where('is_active', true)
             ->where('available', true);
 
+        if ($query->priceMin !== null) {
+            $builder->where('price_per_hour', '>=', $query->priceMin);
+        }
+
+        if ($query->priceMax !== null) {
+            $builder->where('price_per_hour', '<=', $query->priceMax);
+        }
+
         $builder->getQuery()
             ->selectVectorDistance('embedding', $embedding, 'vector_distance')
             ->whereVectorSimilarTo('embedding', $embedding, $query->minSimilarity)

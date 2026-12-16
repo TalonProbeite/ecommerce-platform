@@ -8,6 +8,7 @@ use App\Models\Conversation;
 use App\Recommendation\Contracts\LlmClient;
 use App\Recommendation\Contracts\ProductIndex;
 use App\Recommendation\DTO\ChatResult;
+use App\Recommendation\DTO\Explanation;
 use App\Recommendation\DTO\ProductMatch;
 use App\Recommendation\DTO\QueryIntent;
 use App\Recommendation\DTO\SearchQuery;
@@ -61,10 +62,37 @@ final class RecommendationService
             );
         }
 
-        $answer = $this->explain($intent, $matches);
-        $products = $this->withProductLinks($matches);
+        $explanation = $this->explain($intent, $matches);
 
-        return $this->complete($conversation, $message, $answer, $products, $filters);
+        if ($explanation === null) {
+            return $this->complete(
+                $conversation,
+                $message,
+                sprintf('Нашли %d вариантов', count($matches)),
+                $this->withProductLinks($matches),
+                $filters,
+            );
+        }
+
+        $matches = $this->selectRelevant($matches, $explanation);
+
+        if ($matches === []) {
+            return $this->complete(
+                $conversation,
+                $message,
+                self::EMPTY_RESULT_ANSWER,
+                [],
+                $filters,
+            );
+        }
+
+        return $this->complete(
+            $conversation,
+            $message,
+            $explanation->answer,
+            $this->withProductLinks($matches),
+            $filters,
+        );
     }
 
     private function resolveConversation(
@@ -132,7 +160,7 @@ final class RecommendationService
     /**
      * @param  list<ProductMatch>  $matches
      */
-    private function explain(QueryIntent $intent, array $matches): string
+    private function explain(QueryIntent $intent, array $matches): ?Explanation
     {
         try {
             return $this->llm->explain($intent, $matches);
@@ -142,8 +170,28 @@ final class RecommendationService
                 'products_count' => count($matches),
             ]);
 
-            return sprintf('Нашли %d вариантов', count($matches));
+            return null;
         }
+    }
+
+    /**
+     * Keeps only the candidates the LLM confirmed and preserves the index order.
+     *
+     * @param  list<ProductMatch>  $matches
+     * @return list<ProductMatch>
+     */
+    private function selectRelevant(array $matches, Explanation $explanation): array
+    {
+        if ($explanation->productIds === []) {
+            return [];
+        }
+
+        $selected = array_fill_keys($explanation->productIds, true);
+
+        return array_values(array_filter(
+            $matches,
+            static fn (ProductMatch $match): bool => isset($selected[$match->productId]),
+        ));
     }
 
     /**

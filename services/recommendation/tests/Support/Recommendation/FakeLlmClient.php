@@ -6,6 +6,7 @@ namespace Tests\Support\Recommendation;
 
 use App\Recommendation\Contracts\LlmClient;
 use App\Recommendation\DTO\ChatMessage;
+use App\Recommendation\DTO\Explanation;
 use App\Recommendation\DTO\ProductMatch;
 use App\Recommendation\DTO\QueryIntent;
 use Throwable;
@@ -23,6 +24,9 @@ final class FakeLlmClient implements LlmClient
     public array $explainCalls = [];
 
     public ?Throwable $explainException = null;
+
+    /** @var list<string>|null */
+    public ?array $relevantProductIds = null;
 
     public function __construct(
         public QueryIntent $intent,
@@ -46,7 +50,7 @@ final class FakeLlmClient implements LlmClient
     /**
      * @param  list<ProductMatch>  $products
      */
-    public function explain(QueryIntent $intent, array $products): string
+    public function explain(QueryIntent $intent, array $products): Explanation
     {
         $this->explainCalls[] = [
             'intent' => $intent,
@@ -57,6 +61,12 @@ final class FakeLlmClient implements LlmClient
             throw $this->explainException;
         }
 
-        return $this->explanation;
+        return new Explanation(
+            answer: $this->explanation,
+            productIds: $this->relevantProductIds ?? array_map(
+                static fn (ProductMatch $product): string => $product->productId,
+                $products,
+            ),
+        );
     }
 }

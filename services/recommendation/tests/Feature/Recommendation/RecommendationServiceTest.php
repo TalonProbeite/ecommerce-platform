@@ -245,6 +245,62 @@ final class RecommendationServiceTest extends TestCase
     }
 
     #[Test]
+    public function it_keeps_only_the_candidates_the_llm_confirms_as_relevant(): void
+    {
+        $userId = (string) Str::uuid7();
+        $storeId = (string) Str::uuid7();
+
+        $llm = new FakeLlmClient($this->relevantIntent($this->searchQueryFor($storeId)), 'Подходит только дрель.');
+        $llm->relevantProductIds = ['product-2'];
+
+        $index = new FakeProductIndex([
+            new ProductMatch('product-1', 'Шуруповёрт', 1500, 5000, 0.58),
+            new ProductMatch('product-2', 'Дрель', 1700, 5500, 0.57),
+        ]);
+
+        $result = $this->service($llm, $index)->chat($userId, $storeId, 'Нужна дрель');
+
+        self::assertSame('Подходит только дрель.', $result->answer);
+        self::assertSame(['product-2'], $result->productIds());
+        self::assertSame('https://rentify.test/products/product-2', $result->products[0]->link);
+        self::assertCount(1, $llm->explainCalls);
+
+        $conversation = Conversation::query()->findOrFail($result->conversationId);
+        $messages = $this->messages($conversation);
+
+        self::assertCount(2, $messages);
+        self::assertSame(['product_ids' => ['product-2']], $messages[1]->meta);
+    }
+
+    #[Test]
+    public function it_returns_the_fixed_empty_answer_when_the_llm_rejects_every_candidate(): void
+    {
+        $userId = (string) Str::uuid7();
+        $storeId = (string) Str::uuid7();
+
+        $llm = new FakeLlmClient($this->relevantIntent($this->searchQueryFor($storeId)), 'Ничего не подходит.');
+        $llm->relevantProductIds = [];
+
+        $index = new FakeProductIndex([
+            new ProductMatch('product-1', 'Шуруповёрт', 1500, 5000, 0.58),
+            new ProductMatch('product-2', 'Лазерный уровень', 1700, 5500, 0.57),
+        ]);
+
+        $result = $this->service($llm, $index)->chat($userId, $storeId, 'Нужен микрофон');
+
+        self::assertSame(RecommendationService::EMPTY_RESULT_ANSWER, $result->answer);
+        self::assertSame([], $result->products);
+        self::assertCount(1, $llm->explainCalls);
+
+        $conversation = Conversation::query()->findOrFail($result->conversationId);
+        $messages = $this->messages($conversation);
+
+        self::assertCount(2, $messages);
+        self::assertSame(RecommendationService::EMPTY_RESULT_ANSWER, $messages[1]->content);
+        self::assertSame(['product_ids' => []], $messages[1]->meta);
+    }
+
+    #[Test]
     public function it_falls_back_to_a_template_when_explanation_fails(): void
     {
         $userId = (string) Str::uuid7();

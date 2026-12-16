@@ -106,7 +106,11 @@ class RecommendationDtosTest extends TestCase
         $this->assertFalse($intent->isRelevant);
         $this->assertNotNull($intent->refusal);
         $this->assertNull($intent->searchQuery);
-        $this->assertSame('', $llm->explain($intent, []));
+
+        $explanation = $llm->explain($intent, []);
+
+        $this->assertSame('', $explanation->answer);
+        $this->assertSame([], $explanation->productIds);
     }
 
     private function snapshot(): ProductSnapshot

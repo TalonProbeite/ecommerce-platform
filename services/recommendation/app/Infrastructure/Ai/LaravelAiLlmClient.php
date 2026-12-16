@@ -8,11 +8,13 @@ use App\Infrastructure\Ai\Agents\ExplainAgent;
 use App\Infrastructure\Ai\Agents\IntentAgent;
 use App\Recommendation\Contracts\LlmClient;
 use App\Recommendation\DTO\ChatMessage;
+use App\Recommendation\DTO\Explanation;
 use App\Recommendation\DTO\ProductMatch;
 use App\Recommendation\DTO\QueryIntent;
 use App\Recommendation\DTO\SearchQuery;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\MessageRole;
+use RuntimeException;
 
 final class LaravelAiLlmClient implements LlmClient
 {
@@ -45,7 +47,7 @@ final class LaravelAiLlmClient implements LlmClient
     /**
      * @param  list<ProductMatch>  $products
      */
-    public function explain(QueryIntent $intent, array $products): string
+    public function explain(QueryIntent $intent, array $products): Explanation
     {
         $response = $this->calls->run(
             fn (): \Laravel\Ai\Responses\AgentResponse => ExplainAgent::make()->prompt(
@@ -54,7 +56,19 @@ final class LaravelAiLlmClient implements LlmClient
             'explain',
         );
 
-        return trim($response->text);
+        /** @var \Laravel\Ai\Responses\StructuredAgentResponse $response */
+        $structured = $response->structured;
+
+        $answer = $this->nonEmptyString($structured['answer'] ?? null);
+
+        if ($answer === null) {
+            throw new RuntimeException('The explanation agent returned no answer.');
+        }
+
+        return new Explanation(
+            answer: $answer,
+            productIds: $this->selectedProductIds($products, $structured['relevant_items'] ?? []),
+        );
     }
 
     /**
@@ -143,6 +157,52 @@ final class LaravelAiLlmClient implements LlmClient
             : "Найденные товары:\n" . implode("\n", $lines);
 
         return implode("\n\n", $parts);
+    }
+
+    /**
+     * Maps the agent's 1-based positions back to candidate product IDs.
+     *
+     * Unknown, out-of-range and duplicate positions are ignored so the LLM
+     * cannot widen the result set beyond what the index returned.
+     *
+     * @param  list<ProductMatch>  $products
+     * @return list<string>
+     */
+    private function selectedProductIds(array $products, mixed $items): array
+    {
+        if (! is_array($items)) {
+            return [];
+        }
+
+        $selected = [];
+
+        foreach ($items as $item) {
+            $position = $this->positiveInt($item);
+            $product = $position === null ? null : ($products[$position - 1] ?? null);
+
+            if ($product === null) {
+                continue;
+            }
+
+            $selected[$product->productId] = true;
+        }
+
+        return array_keys($selected);
+    }
+
+    private function positiveInt(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value > 0 ? $value : null;
+        }
+
+        if (is_string($value) && ctype_digit($value)) {
+            $value = (int) $value;
+
+            return $value > 0 ? $value : null;
+        }
+
+        return null;
     }
 
     private function nonEmptyString(mixed $value): ?string

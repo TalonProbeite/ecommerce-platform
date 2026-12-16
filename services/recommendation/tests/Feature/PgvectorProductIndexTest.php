@@ -119,6 +119,60 @@ class PgvectorProductIndexTest extends TestCase
         $this->assertGreaterThan(0.99, $strict[0]->similarity);
     }
 
+    public function test_search_applies_inclusive_price_filters_in_euro_cents(): void
+    {
+        $this->fakeEmbeddings(['Sofa' => $this->vector(0)]);
+
+        $store = (string) Str::uuid7();
+        $cheap = (string) Str::uuid7();
+        $middle = (string) Str::uuid7();
+        $pricey = (string) Str::uuid7();
+
+        $this->index->upsert($this->snapshot($cheap, $store, 'Sofa', pricePerHour: 1000));
+        $this->index->upsert($this->snapshot($middle, $store, 'Sofa', pricePerHour: 3000));
+        $this->index->upsert($this->snapshot($pricey, $store, 'Sofa', pricePerHour: 5000));
+
+        foreach ([$cheap, $middle, $pricey] as $productId) {
+            $this->index->setStock($productId, true, $this->time('+1 second'));
+        }
+
+        $range = $this->index->search(new SearchQuery(
+            storeId: $store,
+            text: 'Sofa',
+            limit: 10,
+            minSimilarity: 0.5,
+            priceMin: 1000,
+            priceMax: 3000,
+        ));
+        $minimum = $this->index->search(new SearchQuery(
+            storeId: $store,
+            text: 'Sofa',
+            limit: 10,
+            minSimilarity: 0.5,
+            priceMin: 2000,
+        ));
+        $maximum = $this->index->search(new SearchQuery(
+            storeId: $store,
+            text: 'Sofa',
+            limit: 10,
+            minSimilarity: 0.5,
+            priceMax: 2000,
+        ));
+
+        $this->assertEqualsCanonicalizing([$cheap, $middle], array_map(
+            static fn ($match): string => $match->productId,
+            $range,
+        ));
+        $this->assertEqualsCanonicalizing([$middle, $pricey], array_map(
+            static fn ($match): string => $match->productId,
+            $minimum,
+        ));
+        $this->assertSame([$cheap], array_map(
+            static fn ($match): string => $match->productId,
+            $maximum,
+        ));
+    }
+
     public function test_repeated_upsert_does_not_duplicate_rows_or_recompute_embedding(): void
     {
         $this->fakeEmbeddings(['Sofa' => $this->vector(0)]);
@@ -332,6 +386,7 @@ class PgvectorProductIndexTest extends TestCase
         ?string $description = null,
         bool $isActive = true,
         ?DateTimeImmutable $sourceUpdatedAt = null,
+        int $pricePerHour = 1500,
     ): ProductSnapshot {
         return new ProductSnapshot(
             productId: $productId,
@@ -339,7 +394,7 @@ class PgvectorProductIndexTest extends TestCase
             categoryId: (string) Str::uuid7(),
             name: $name,
             description: $description,
-            pricePerHour: 1500,
+            pricePerHour: $pricePerHour,
             depositAmount: 5000,
             isActive: $isActive,
             sourceUpdatedAt: $sourceUpdatedAt ?? $this->time(),
