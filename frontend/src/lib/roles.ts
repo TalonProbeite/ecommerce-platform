@@ -10,15 +10,24 @@ export interface NavItem {
 export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   customer: [
     { to: ROUTES.catalog, label: 'Equipment' },
+    { to: ROUTES.aiFinder, label: 'AI finder' },
   ],
-  analyst: [{ to: ROUTES.notifications, label: 'Notifications' }],
+  analyst: [
+    { to: ROUTES.notifications, label: 'Notifications' },
+    { to: ROUTES.analyticsOrders, label: 'All orders' },
+    { to: ROUTES.analyticsOverdue, label: 'Overdue' },
+  ],
   admin: [
     { to: ROUTES.admin, label: 'Admin' },
+    { to: ROUTES.adminOrders, label: 'All orders' },
+    { to: ROUTES.analyticsOverdue, label: 'Overdue' },
     { to: ROUTES.notifications, label: 'Notifications' },
   ],
   store_manager: [
-    { to: ROUTES.admin, label: 'Store admin' },
+    { to: ROUTES.manageCatalog, label: 'Store catalog' },
+    { to: ROUTES.manageOrders, label: 'Store orders' },
     { to: ROUTES.catalog, label: 'Equipment' },
+    { to: ROUTES.aiFinder, label: 'AI finder' },
   ],
 }
 
@@ -27,15 +36,21 @@ export function roleHome(role?: Role): string {
 }
 
 export function loginDestination(role: Role | undefined, from?: string): string {
-  if (!role) return from === ROUTES.profile ? ROUTES.profile : ROUTES.home
+  if (!role) return from === ROUTES.profile || from === ROUTES.aiFinder ? from : ROUTES.home
   if (!from || !from.startsWith('/') || from.startsWith('//') || from.includes('\\')) return roleHome(role)
   const pathname = from.split(/[?#]/)[0]
   const allowed = pathname === ROUTES.profile
+    || pathname === ROUTES.aiFinder
     || pathname === CATALOG_PATH
     || /^\/equipment\/[^/]+$/.test(pathname)
     || (role === 'customer'
       ? [ROUTES.orders, ROUTES.checkout, ROUTES.checkoutCart, ROUTES.checkoutDelivery, `${ROUTES.checkout}/success`].includes(pathname)
-      : pathname === ROUTES.notifications || pathname === ROUTES.analytics || ((role === 'admin' || role === 'store_manager') && pathname === ROUTES.admin))
+      : pathname === ROUTES.notifications
+        || (role === 'analyst' && (pathname === ROUTES.analytics || pathname.startsWith(`${ROUTES.analyticsOrders}`) || pathname === ROUTES.analyticsOverdue))
+        || (role === 'admin' && ([ROUTES.admin, ROUTES.adminOrders, ROUTES.analytics, ROUTES.analyticsOrders, ROUTES.analyticsOverdue] as string[]).includes(pathname))
+        || (role === 'admin' && (pathname.startsWith(`${ROUTES.adminOrders}/`) || pathname.startsWith(`${ROUTES.analyticsOrders}/`)))
+        || (role === 'store_manager' && ([ROUTES.admin, ROUTES.manageCatalog, ROUTES.manageOrders] as string[]).includes(pathname))
+        || (role === 'store_manager' && pathname.startsWith(`${ROUTES.manageOrders}/`)))
   return allowed ? from : roleHome(role)
 }
 

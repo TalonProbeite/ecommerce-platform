@@ -37,6 +37,17 @@ pnpm dev:real
 
 Plain `pnpm dev` and `pnpm build` retain the previous behavior when `VITE_API_MODE` is unset: mocks without `VITE_API_URL`, network requests when it is configured. Select a build mode explicitly with `pnpm build --mode mock` or `pnpm build --mode real` (the latter also requires `VITE_API_URL`).
 
+## AI gear finder
+
+`/ai-finder` is a protected route available to any signed-in role. It lets a user pick one store and chat with Rentify AI; the service request body sends `message`, `store_id`, an optional `conversation_id` and `limit`, and the page renders `conversation_id`, `answer`, `extracted_filters` and `products`. The UI links results to the internal equipment detail route, shows hourly price/deposit/availability, and resets the conversation when the store changes.
+
+- MOCK mode uses local store fixtures and simulated catalog matches, so the page works with `pnpm dev:mock`.
+- Global REAL mode calls `${VITE_API_URL}/recommendation/recommendations/chat`.
+- Local REAL mode defaults to `https://localhost:8447/recommendations/chat`; override with `NEXT_PUBLIC_RECOMMENDATION_BASE_URL`.
+- The recommendation response has no image or category fields, so result cards use a branded placeholder rather than inventing metadata.
+- Production assumes the recommendation service is same-origin behind the gateway. A local frontend on `:3000` calling the service directly needs CORS enabled on that service or a development proxy.
+- The required `HttpOnly` session cookie means requests use the shared credentialed service transport and its centralized 401 refresh behavior.
+
 ## Current REAL application contract — 2026-10-20
 
 These contracts describe the application delivered across the foundation and application PRs; this foundation branch alone does not contain the routed application or its service modules yet.

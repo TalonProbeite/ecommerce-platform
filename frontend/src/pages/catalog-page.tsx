@@ -1,4 +1,4 @@
-import { AlertCircle, SearchX } from 'lucide-react'
+import { AlertCircle, Search, SearchX } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CategoryIcon } from '@/components/common/category-icon'
@@ -12,7 +12,14 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CATEGORIES, EQUIPMENT } from '@/data/equipment'
-import { LIVE_CATALOG, useCatalogProducts, useCatalogStores, useStoreCategories } from '@/hooks/use-catalog-data'
+import {
+  LIVE_CATALOG,
+  useCatalogProducts,
+  useCatalogSearch,
+  useCatalogStores,
+  useStoreCategories,
+  useStoreCategoriesForStores,
+} from '@/hooks/use-catalog-data'
 import {
   CATALOG_PAGE_SIZES,
   CATALOG_SORT_OPTIONS,
@@ -20,6 +27,7 @@ import {
   toProductListParams,
   type CatalogFilterState,
 } from '@/lib/catalog/filters'
+import { shouldUseCatalogSearch, toCatalogSearchParams } from '@/lib/catalog/search'
 import { flattenCategoryTree, storeFor, toEquipment } from '@/lib/catalog-mapping'
 import { cn } from '@/lib/utils'
 import type { CategoryId } from '@/types'
@@ -35,6 +43,31 @@ function chipClass(active: boolean) {
   return cn(
     'inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors',
     active ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-accent',
+  )
+}
+
+function CatalogSearchForm({ initialQuery, onSubmit }: { initialQuery: string; onSubmit: (query: string) => void }) {
+  return (
+    <form
+      key={initialQuery}
+      role="search"
+      className="relative mt-6"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const data = new FormData(event.currentTarget)
+        onSubmit(String(data.get('q') ?? '').trim())
+      }}
+    >
+      <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      <Input
+        name="q"
+        type="search"
+        defaultValue={initialQuery}
+        placeholder="Search equipment by name..."
+        aria-label="Search equipment"
+        className="h-11 rounded-full pl-11"
+      />
+    </form>
   )
 }
 
@@ -73,6 +106,8 @@ function MockCatalogPage() {
         title={query ? `Results for "${params.get('q')}"` : 'Browse equipment'}
         description="Filter by category, compare prices and book the gear you need."
       />
+
+      <CatalogSearchForm initialQuery={params.get('q') ?? ''} onSubmit={(value) => updateParam('q', value || null)} />
 
       <div className="mt-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-1 md:px-0" role="group" aria-label="Categories">
@@ -178,12 +213,14 @@ function FiltersBar({
   categories,
   update,
   updateStore,
+  searching,
 }: {
   filters: CatalogFilterState
   stores: ReturnType<typeof useCatalogStores>
   categories: ReturnType<typeof useStoreCategories>
   update: (key: string, value: string | null) => void
   updateStore: (value: string | null) => void
+  searching: boolean
 }) {
   const storeItems = [
     { value: 'all', label: 'All stores' },
@@ -200,6 +237,12 @@ function FiltersBar({
         }))
       : []),
   ]
+  const sortItems = searching
+    ? [
+        { value: 'newest', label: 'Relevance' },
+        ...LIVE_SORT_ITEMS.filter((item) => item.value !== 'newest'),
+      ]
+    : LIVE_SORT_ITEMS
 
   return (
     <div className="mt-8 rounded-3xl border bg-card p-4 sm:p-5">
@@ -224,7 +267,7 @@ function FiltersBar({
           id="catalog-sort"
           label="Sort by"
           value={filters.sort}
-          items={LIVE_SORT_ITEMS}
+          items={sortItems}
           onChange={(value) => update('sort', value === 'newest' ? null : value)}
         />
         <FilterSelect
@@ -302,11 +345,24 @@ function FiltersBar({
 function LiveCatalogPage() {
   const [params, setParams] = useSearchParams()
   const search = params.toString()
-  const query = params.get('q')?.trim().toLowerCase() ?? ''
+  const rawQuery = params.get('q') ?? ''
+  const query = rawQuery.trim().toLowerCase()
   const filters = parseCatalogFilters(params)
+  const searchActive = shouldUseCatalogSearch(rawQuery)
   const stores = useCatalogStores()
   const categories = useStoreCategories(filters.storeId || undefined)
-  const products = useCatalogProducts(toProductListParams(filters))
+  const storeList = stores.state.status === 'success' ? stores.state.data : []
+  const searchCategories = useStoreCategoriesForStores(storeList, searchActive)
+  const products = useCatalogProducts(toProductListParams(filters), !searchActive)
+  const searchResults = useCatalogSearch(toCatalogSearchParams(filters, rawQuery), searchActive)
+  const active = searchActive ? searchResults : products
+  const categoryNames = useMemo(() => {
+    const names = new Map<string, string>()
+    if (searchCategories.state.status === 'success') {
+      for (const category of searchCategories.state.data) names.set(category.id, category.name)
+    }
+    return names
+  }, [searchCategories.state])
 
   useEffect(() => {
     const current = new URLSearchParams(search)
@@ -336,12 +392,11 @@ function LiveCatalogPage() {
     setParams(next, { replace: true })
   }
 
-  const storeList = stores.state.status === 'success' ? stores.state.data : []
-  const pageData = products.state.status === 'success' ? products.state.data : undefined
+  const pageData = active.state.status === 'success' ? active.state.data : undefined
   const items = (pageData?.data ?? [])
-    .map((product) => toEquipment(product, storeFor(product, storeList)))
+    .map((product) => toEquipment(product, storeFor(product, storeList), categoryNames.get(product.category_id)))
     .filter((item) => {
-      if (!query) return true
+      if (searchActive || !query) return true
       return [item.name, item.description, item.provider, item.location].some((field) => field.toLowerCase().includes(query))
     })
   const meta = pageData?.meta
@@ -350,23 +405,25 @@ function LiveCatalogPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       <PageHeader
-        title={query ? `Results for "${params.get('q')}"` : 'Browse equipment'}
-        description="Live catalog from the catalog service."
+        title={query ? `Results for "${rawQuery.trim()}"` : 'Browse equipment'}
+        description="Search the live catalog or browse by store and category."
       />
 
-      <FiltersBar filters={filters} stores={stores} categories={categories} update={update} updateStore={updateStore} />
+      <CatalogSearchForm initialQuery={rawQuery} onSubmit={(value) => update('q', value || null)} />
 
-      {products.state.status === 'loading' ? (
+      <FiltersBar filters={filters} stores={stores} categories={categories} update={update} updateStore={updateStore} searching={searchActive} />
+
+      {active.state.status === 'loading' ? (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" role="status" aria-live="polite">
           <span className="sr-only">Loading equipment...</span>
           {Array.from({ length: 8 }, (_, index) => <Skeleton key={index} className="h-80 rounded-3xl" />)}
         </div>
-      ) : products.state.status === 'error' ? (
+      ) : active.state.status === 'error' ? (
         <div role="alert" className="mt-6 rounded-3xl border bg-card p-6">
           <AlertCircle className="size-6 text-destructive" aria-hidden="true" />
           <p className="mt-3 font-semibold">Unable to load the catalog</p>
-          <p className="mt-1 text-sm text-muted-foreground">{products.state.error}</p>
-          <Button variant="outline" className="mt-4 rounded-full" onClick={() => products.reload()}>Try again</Button>
+          <p className="mt-1 text-sm text-muted-foreground">{active.state.error}</p>
+          <Button variant="outline" className="mt-4 rounded-full" onClick={() => active.reload()}>Try again</Button>
         </div>
       ) : (
         <>
@@ -382,7 +439,7 @@ function LiveCatalogPage() {
               <EmptyState
                 icon={SearchX}
                 title="No equipment found"
-                description="Try a different store, category or clear your filters."
+                description={searchActive ? 'Try a different search term or clear your filters.' : 'Try a different store, category or clear your filters.'}
                 action={<Button onClick={clear}>Clear filters</Button>}
               />
             </div>

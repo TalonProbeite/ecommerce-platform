@@ -1,0 +1,12 @@
+{
+  "event_id": "018f3c53-1f2a-7b3c-8d4e-5f6a7b8c9d0e",
+  "schema_version": 1,
+  "occurred_at": "2026-11-21T09:30:00.654321+00:00",
+  "product_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "store_id": "3d9a1c2e-4b5f-4a6d-9e8f-1a2b3c4d5e6f",
+  "category_id": "a1a2a3a4-b1b2-4c1c-8d1d-1e1f20212223",
+  "name": "Hammer Drill",
+  "price_per_hour": 1700,
+  "deposit_amount": 5500,
+  "is_active": false
+}

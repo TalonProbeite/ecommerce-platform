@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowRight, CalendarCheck, ShieldCheck, Truck } from 'lucide-react'
+import { AlertCircle, ArrowRight, CalendarCheck, ShieldCheck, Sparkles, Truck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { ROUTES } from '@/app/routes'
 import { CategoryIcon } from '@/components/common/category-icon'
@@ -51,6 +51,62 @@ function Hero() {
   )
 }
 
+function AiFinderPromo() {
+  return (
+    <section className="mx-auto mt-8 max-w-7xl px-4 sm:px-6">
+      <div className="relative isolate overflow-hidden rounded-[2rem] border bg-brand-soft p-6 sm:p-8">
+        <div aria-hidden="true" className="absolute -right-16 -top-20 -z-10 size-56 rounded-full bg-primary/10 blur-3xl" />
+        <div className="grid items-center gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
+          <div>
+            <p className="inline-flex items-center gap-2 rounded-full border bg-background/70 px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-primary backdrop-blur">
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              New · AI gear finder
+            </p>
+            <h2 className="mt-4 text-balance text-3xl font-extrabold tracking-tight sm:text-4xl">
+              Can&apos;t find it? Just describe it.
+            </h2>
+            <p className="mt-3 max-w-xl text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">
+              Tell Rentify AI what you need, what for and how long. Get a short list of real matches from a store near
+              you — with prices and availability already checked.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <LinkButton to={ROUTES.aiFinder} className="rounded-full px-6">
+                Try AI finder <ArrowRight className="size-4" />
+              </LinkButton>
+              <LinkButton to={ROUTES.catalog} variant="outline" className="rounded-full bg-background/60 px-6">
+                Browse catalog
+              </LinkButton>
+            </div>
+          </div>
+
+          <div aria-hidden="true" className="rounded-3xl border bg-background/80 p-4 shadow-xl shadow-primary/5 backdrop-blur">
+            <div className="flex justify-end">
+              <p className="max-w-[88%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-xs font-medium text-primary-foreground">
+                Lightweight camera for a hiking weekend
+              </p>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-gradient text-primary-foreground">
+                <Sparkles className="size-4" />
+              </span>
+              <div className="rounded-2xl rounded-tl-sm bg-secondary px-3 py-2">
+                <p className="text-xs font-semibold">I found 3 matches with prices and availability.</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {['Mirrorless kit', 'Action camera', 'Travel tripod'].map((item) => (
+                    <span key={item} className="rounded-full bg-background px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function HowItWorks() {
   return (
     <section className="mx-auto mt-20 max-w-7xl px-4 sm:px-6" aria-labelledby="how-heading">
@@ -79,6 +135,7 @@ function MockHomePage() {
   return (
     <>
       <Hero />
+      <AiFinderPromo />
 
       <section className="mx-auto mt-16 max-w-7xl px-4 sm:px-6" aria-labelledby="categories-heading">
         <h2 id="categories-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">
@@ -134,6 +191,7 @@ function LiveHomePage() {
   return (
     <>
       <Hero />
+      <AiFinderPromo />
 
       <section className="mx-auto mt-16 max-w-7xl px-4 sm:px-6" aria-labelledby="stores-heading">
         <h2 id="stores-heading" className="text-2xl font-extrabold tracking-tight sm:text-3xl">

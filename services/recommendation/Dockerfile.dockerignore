@@ -1,0 +1,39 @@
+# Build context is services/. Exclude everything, then re-include recommendation/ only.
+**
+!recommendation
+!recommendation/**
+
+# Host-installed dependencies and caches: the image installs its own
+recommendation/vendor/**
+recommendation/node_modules/**
+recommendation/rr
+recommendation/.phpunit.cache/**
+recommendation/.phpunit.result.cache
+recommendation/storage/app/**
+recommendation/storage/framework/cache/**
+recommendation/storage/framework/sessions/**
+recommendation/storage/framework/views/**
+recommendation/storage/framework/testing/**
+recommendation/storage/logs/**
+recommendation/bootstrap/cache/*.php
+
+# Secrets and local env files
+recommendation/.env
+recommendation/.env.*
+recommendation/.git/**
+
+# IDE and AI tooling
+recommendation/_ide_helper.php
+recommendation/_ide_helper_models.php
+recommendation/.phpstorm.meta.php
+recommendation/AGENTS.md
+recommendation/CLAUDE.md
+recommendation/boost.json
+recommendation/.ai/**
+recommendation/.agents/**
+
+# Not needed inside the image
+recommendation/docker/**
+recommendation/docker-compose*.yaml
+recommendation/Dockerfile.dockerignore
+recommendation/**/*.log

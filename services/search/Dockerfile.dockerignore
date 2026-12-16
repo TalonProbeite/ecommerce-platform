@@ -1,0 +1,18 @@
+# Build context is services/. Exclude everything, then re-include search/ and pkg/shared/ only.
+**
+!search
+!search/**
+!pkg
+!pkg/shared
+!pkg/shared/**
+
+# Secrets and local env files
+search/.env
+search/.env.*
+search/.git/**
+
+# Not needed inside the image
+search/docker/**
+search/docker-compose*.yaml
+search/Dockerfile.dockerignore
+search/**/*.log

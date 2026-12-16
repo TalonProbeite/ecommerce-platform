@@ -11,6 +11,8 @@ use App\Messaging\Events\CategoryDeleted;
 use App\Messaging\Events\ProductCreated;
 use App\Messaging\Events\ProductUpdated;
 use App\Messaging\Events\ProductDeleted;
+use App\Messaging\Events\ProductImageAdded;
+use App\Messaging\Events\ProductImageUpdated;
 use App\Messaging\Events\StockChanged;
 use App\Messaging\Events\StockReserved;
 use App\Messaging\Events\StockReservationFailed;
@@ -25,11 +27,35 @@ class EventContractTest extends TestCase
     {
         foreach ([ProductCreated::class => 'product.created', ProductUpdated::class => 'product.updated'] as $class => $key) {
             foreach ([0, 12345] as $price) {
-                yield $key . $price => [new $class('product', 'store', 'Дрель / "Pro"', $price), $key,
-                    ['product_id' => 'product', 'store_id' => 'store', 'name' => 'Дрель / "Pro"', 'price_per_hour' => $price]];
+                yield $key . $price => [new $class('product', 'store', 'Дрель / "Pro"', $price, 'category', 5000, true), $key,
+                    [
+                        'product_id' => 'product',
+                        'store_id' => 'store',
+                        'category_id' => 'category',
+                        'name' => 'Дрель / "Pro"',
+                        'price_per_hour' => $price,
+                        'deposit_amount' => 5000,
+                        'is_active' => true,
+                    ]];
             }
         }
         yield 'product.deleted' => [new ProductDeleted('product', 'store'), 'product.deleted', ['product_id' => 'product', 'store_id' => 'store']];
+        yield 'product.image.added' => [new ProductImageAdded('product', 'store', 'image', 'https://cdn.test/main.png', true, 'https://cdn.test/main.png'), 'product.image.added', [
+            'product_id' => 'product',
+            'store_id' => 'store',
+            'image_id' => 'image',
+            'url' => 'https://cdn.test/main.png',
+            'is_main' => true,
+            'main_image_url' => 'https://cdn.test/main.png',
+        ]];
+        yield 'product.image.updated' => [new ProductImageUpdated('product', 'store', 'image', null, false, null), 'product.image.updated', [
+            'product_id' => 'product',
+            'store_id' => 'store',
+            'image_id' => 'image',
+            'url' => null,
+            'is_main' => false,
+            'main_image_url' => null,
+        ]];
         foreach ([CategoryCreated::class => 'category.created', CategoryUpdated::class => 'category.updated'] as $class => $key) {
             foreach ([null, 'parent'] as $parent) {
                 yield $key . ($parent ?? 'root') => [new $class('category', 'store', 'Инструменты', 'tools', $parent), $key,
@@ -41,12 +67,12 @@ class EventContractTest extends TestCase
             yield 'stock.changed' . $quantity . ':' . $reserved => [new StockChanged('product', 'store', $quantity, $reserved), 'stock.changed',
                 ['product_id' => 'product', 'store_id' => 'store', 'quantity' => $quantity, 'reserved' => $reserved, 'available' => $available]];
         }
-        yield 'stock.reserved' => [new StockReserved('order', 'store', 'product', 2), 'stock.reserved',
-            ['order_id' => 'order', 'store_id' => 'store', 'product_id' => 'product', 'quantity' => 2]];
+        yield 'stock.reserved' => [new StockReserved('order', 'store'), 'stock.reserved',
+            ['order_id' => 'order', 'store_id' => 'store']];
         foreach (['insufficient_stock' => StockReservationFailureReason::InsufficientStock,
             'product_not_found' => StockReservationFailureReason::ProductNotFound] as $value => $reason) {
-            yield $value => [new StockReservationFailed('order', 'store', 'product', 2, $reason), 'stock.reservation_failed',
-                ['order_id' => 'order', 'store_id' => 'store', 'product_id' => 'product', 'quantity' => 2, 'reason' => $value]];
+            yield $value => [new StockReservationFailed('order', 'store', $reason), 'stock.reservation_failed',
+                ['order_id' => 'order', 'store_id' => 'store', 'reason' => $value]];
         }
     }
 

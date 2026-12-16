@@ -1,0 +1,12 @@
+{
+  "event_id": "018f3c52-6b0e-7f5a-9c1d-2f3a4b5c6d7e",
+  "schema_version": 1,
+  "occurred_at": "2026-11-20T10:00:00.123456+00:00",
+  "product_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "store_id": "3d9a1c2e-4b5f-4a6d-9e8f-1a2b3c4d5e6f",
+  "category_id": "a1a2a3a4-b1b2-4c1c-8d1d-1e1f20212223",
+  "name": "Drill",
+  "price_per_hour": 1500,
+  "deposit_amount": 5000,
+  "is_active": true
+}
