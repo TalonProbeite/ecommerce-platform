@@ -1,0 +1,11 @@
+{
+  "filters": {
+    "category_id": "a1a2a3a4-b1b2-4c1c-8d1d-1e1f20212223",
+    "store_id": "3d9a1c2e-4b5f-4a6d-9e8f-1a2b3c4d5e6f",
+    "per_page": 20,
+    "page": 1
+  },
+  "query": "drill",
+  "timestamp": 1795168800,
+  "results_count": 5
+}
