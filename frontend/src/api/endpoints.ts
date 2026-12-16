@@ -6,6 +6,7 @@ interface EndpointEnvironment {
   NEXT_PUBLIC_ORDER_BASE_URL?: string
   NEXT_PUBLIC_SEARCH_BASE_URL?: string
   NEXT_PUBLIC_RECOMMENDATION_BASE_URL?: string
+  NEXT_PUBLIC_ANALYTICS_BASE_URL?: string
   NEXT_PUBLIC_ENABLE_REAL_CHECKOUT?: string
   VITE_API_MODE?: string
   VITE_API_URL?: string
@@ -20,6 +21,8 @@ const DEFAULT_GLOBAL_ORIGIN = 'https://localhost'
 const LOCAL_CATALOG_BASE = 'https://localhost:8444'
 const LOCAL_SEARCH_BASE = 'https://localhost:8446'
 const LOCAL_RECOMMENDATION_BASE = 'https://localhost:8447'
+// The local analytics nginx exposes the versioned API base directly.
+const LOCAL_ANALYTICS_API = 'https://localhost:8448/api/v1/analytics'
 
 const API_PREFIX = '/api/v1'
 
@@ -59,6 +62,7 @@ export interface ApiEndpoints {
   orderBase?: string
   searchBase: string
   recommendationBase: string
+  analyticsApi: string
   catalogApi: string
   orderApi?: string
   searchApi: string
@@ -84,6 +88,7 @@ export function resolveApiEndpoints(env: EndpointEnvironment): ApiEndpoints {
   const orderOverride = normalizeBaseUrl(env.NEXT_PUBLIC_ORDER_BASE_URL)
   const searchOverride = normalizeBaseUrl(env.NEXT_PUBLIC_SEARCH_BASE_URL)
   const recommendationOverride = normalizeBaseUrl(env.NEXT_PUBLIC_RECOMMENDATION_BASE_URL)
+  const analyticsOverride = normalizeBaseUrl(env.NEXT_PUBLIC_ANALYTICS_BASE_URL)
 
   const catalogBase = catalogOverride ?? (mode === 'global' ? resolveGlobalBase(env, '/catalog') : LOCAL_CATALOG_BASE)
   // The global gateway exposes the Order service under /order. A local order
@@ -91,6 +96,9 @@ export function resolveApiEndpoints(env: EndpointEnvironment): ApiEndpoints {
   const orderBase = orderOverride ?? (mode === 'global' ? resolveGlobalBase(env, '/order') : undefined)
   const searchBase = searchOverride ?? (mode === 'global' ? resolveGlobalBase(env, '/search') : LOCAL_SEARCH_BASE)
   const recommendationBase = recommendationOverride ?? (mode === 'global' ? resolveGlobalBase(env, '/recommendation') : LOCAL_RECOMMENDATION_BASE)
+  // The gateway keeps the SPA page at /analytics and exposes the API under /analytics/api.
+  // An explicit override is the full analytics API base (where /users is appended).
+  const analyticsApi = analyticsOverride ?? (mode === 'global' ? resolveGlobalBase(env, '/analytics/api') : LOCAL_ANALYTICS_API)
 
   return {
     mode,
@@ -98,6 +106,7 @@ export function resolveApiEndpoints(env: EndpointEnvironment): ApiEndpoints {
     orderBase,
     searchBase,
     recommendationBase,
+    analyticsApi,
     catalogApi: `${catalogBase}${API_PREFIX}`,
     orderApi: orderBase ? `${orderBase}${API_PREFIX}` : undefined,
     searchApi: `${searchBase}${API_PREFIX}`,
@@ -118,6 +127,7 @@ export const SEARCH_BASE_URL = endpoints.searchBase
 export const SEARCH_API = endpoints.searchApi
 export const RECOMMENDATION_BASE_URL = endpoints.recommendationBase
 export const RECOMMENDATION_API = endpoints.recommendationApi
+export const ANALYTICS_API = endpoints.analyticsApi
 export const IS_ORDER_API_ENABLED = endpoints.orderApiEnabled
 
 // Live catalog data is used for REAL auth mode or whenever a new-style API

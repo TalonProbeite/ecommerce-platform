@@ -7,6 +7,7 @@ include:
   - services/order/docker-compose.prod.yaml
   - services/recommendation/docker-compose.prod.yaml
   - services/search/docker-compose.prod.yaml
+  - services/analytics/docker-compose.prod.yaml
   - frontend/docker-compose.prod.yaml
 
 services:
@@ -34,6 +35,8 @@ services:
       recommendation-nginx:
         condition: service_healthy
       search-nginx:
+        condition: service_healthy
+      analytics-nginx:
         condition: service_healthy
     networks:
       - shop_global

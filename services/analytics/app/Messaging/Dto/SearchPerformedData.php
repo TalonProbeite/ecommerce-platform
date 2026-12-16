@@ -34,7 +34,7 @@ final readonly class SearchPerformedData
             'event_id' => ['sometimes', 'uuid'],
             'filters' => ['present', 'array'],
             'query' => ['required', 'string'],
-            'timestamp' => ['required', 'integer', 'min:0'],
+            'timestamp' => ['required', 'integer', 'min:0', 'max:253402300799'],
             'results_count' => ['required', 'integer', 'min:0'],
         ]);
 
@@ -65,6 +65,14 @@ final readonly class SearchPerformedData
 
         $timestamp = (int) $data['timestamp'];
 
+        try {
+            $occurredAt = CarbonImmutable::createFromTimestampUTC($timestamp);
+        } catch (\Throwable $exception) {
+            throw new InvalidMessageException([
+                'timestamp' => ['The timestamp is out of range.'],
+            ], 'Search timestamp is out of range.', $exception);
+        }
+
         return new self(
             eventId: $eventId,
             storeId: $storeId,
@@ -72,22 +80,28 @@ final readonly class SearchPerformedData
             filters: $filters,
             filtersJson: $filtersJson,
             resultsCount: (int) $data['results_count'],
-            occurredAt: CarbonImmutable::createFromTimestampUTC($timestamp),
+            occurredAt: $occurredAt,
         );
     }
 
     /**
      * Search.performed does not carry an event_id in the producer contract. Use a
-     * deterministic UUID so redelivery of the same payload is deduplicated.
+     * deterministic UUID v7 so redelivery of the same payload is deduplicated.
      *
      * @param  array<array-key, mixed>  $payload
      */
     private static function deterministicEventId(array $payload): string
     {
         $canonical = self::canonicalize($payload);
-        $encoded = json_encode($canonical, JSON_THROW_ON_ERROR);
+
+        try {
+            $encoded = json_encode($canonical, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $exception) {
+            throw new InvalidMessageException([], 'Search payload cannot be encoded as JSON.', $exception);
+        }
+
         $hex = substr(sha1('analytics:search.performed:' . $encoded), 0, 32);
-        $hex[12] = '5';
+        $hex[12] = '7';
         $hex[16] = dechex((hexdec($hex[16]) & 0x3) | 0x8);
 
         return sprintf(

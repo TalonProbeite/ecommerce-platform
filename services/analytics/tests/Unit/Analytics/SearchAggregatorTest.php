@@ -43,6 +43,18 @@ final class SearchAggregatorTest extends TestCase
     }
 
     #[Test]
+    public function rejects_non_positive_limits(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        (new SearchAggregator(new FakeAnalyticsStore()))->aggregate(
+            new DateTimeImmutable('2026-12-01T00:00:00Z'),
+            new DateTimeImmutable('2026-12-01T23:59:59Z'),
+            0,
+        );
+    }
+
+    #[Test]
     public function filters_search_aggregations_by_store_id(): void
     {
         $store = new FakeAnalyticsStore();

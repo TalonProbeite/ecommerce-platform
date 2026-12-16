@@ -57,6 +57,18 @@ final class UserGrowthAggregatorTest extends TestCase
     }
 
     #[Test]
+    public function rejects_an_unsupported_group(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        (new UserGrowthAggregator(new FakeAnalyticsStore()))->aggregate(
+            new DateTimeImmutable('2026-12-01T00:00:00Z'),
+            new DateTimeImmutable('2026-12-01T23:59:59Z'),
+            'quarter',
+        );
+    }
+
+    #[Test]
     public function aggregates_registrations_by_month_and_includes_zero_periods(): void
     {
         $store = new FakeAnalyticsStore();

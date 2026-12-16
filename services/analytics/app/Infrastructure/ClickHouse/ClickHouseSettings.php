@@ -23,6 +23,10 @@ final readonly class ClickHouseSettings
         if ($this->port < 1 || $this->port > 65535) {
             throw new InvalidArgumentException('Invalid ClickHouse port.');
         }
+
+        if ($this->timeout <= 0) {
+            throw new InvalidArgumentException('Invalid ClickHouse timeout.');
+        }
     }
 
     public static function fromConfig(): self

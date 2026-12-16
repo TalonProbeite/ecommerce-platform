@@ -14,11 +14,13 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   ],
   analyst: [
     { to: ROUTES.notifications, label: 'Notifications' },
+    { to: ROUTES.analytics, label: 'Analytics' },
     { to: ROUTES.analyticsOrders, label: 'All orders' },
     { to: ROUTES.analyticsOverdue, label: 'Overdue' },
   ],
   admin: [
     { to: ROUTES.admin, label: 'Admin' },
+    { to: ROUTES.analytics, label: 'Analytics' },
     { to: ROUTES.adminOrders, label: 'All orders' },
     { to: ROUTES.analyticsOverdue, label: 'Overdue' },
     { to: ROUTES.notifications, label: 'Notifications' },

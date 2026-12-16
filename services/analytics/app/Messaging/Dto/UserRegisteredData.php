@@ -24,7 +24,7 @@ final readonly class UserRegisteredData
     {
         $data = PayloadValidator::validate($payload, [
             'event_id' => InboundRules::EVENT_ID,
-            'schema_version' => ['sometimes', 'integer', 'in:1'],
+            'schema_version' => InboundRules::SCHEMA_VERSION,
             'occurred_at' => InboundRules::TIMESTAMP,
             'user_id' => InboundRules::UUID,
         ]);
